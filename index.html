@@ -1,0 +1,2795 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>魚すくい集落ゲーム試作</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; }
+  body {
+    font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;
+    background:#dceef8; color:#23404f;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    user-select:none; -webkit-user-select:none; touch-action:none;
+  }
+  #wrap { position:fixed; inset:0; }
+  canvas#game { display:block; width:100%; height:100%; touch-action:none; }
+
+  .hud { position:absolute; z-index:5; pointer-events:none; }
+  #topbar {
+    top:calc(8px + env(safe-area-inset-top,0px)); left:8px; right:8px;
+    display:flex; align-items:flex-start; gap:8px;
+  }
+  .pill {
+    background:rgba(255,255,255,.92); border:3px solid #bfe0f2; border-radius:999px;
+    padding:5px 14px 5px 8px; display:flex; align-items:center; gap:7px;
+    font-weight:800; box-shadow:0 3px 0 rgba(70,130,165,.25); white-space:nowrap;
+  }
+  .coin {
+    width:24px; height:24px; border-radius:50%; flex:0 0 auto;
+    background:radial-gradient(circle at 35% 32%, #fff3b0, #ffd23e 55%, #e8a812);
+    border:2px solid #c98a06; color:#8a5c00; display:grid; place-items:center;
+    font-size:13px; font-weight:800;
+  }
+  #wallet { font-size:19px; color:#7a5200; min-width:96px; }
+  #wallet.bump { animation:bump .28s ease; }
+  @keyframes bump { 40% { transform:scale(1.13) rotate(-1.5deg); } }
+
+  #objective {
+    flex:1 1 auto; text-align:center; background:rgba(35,72,94,.88); color:#fff;
+    border-radius:16px; padding:8px 12px; font-weight:800; font-size:15px; line-height:1.35;
+    box-shadow:0 3px 0 rgba(20,45,60,.35); min-height:40px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  #objective b { color:#ffe27a; }
+
+  .iconbtn {
+    pointer-events:auto; width:42px; height:42px; min-height:42px; flex:0 0 auto;
+    border-radius:50%; border:3px solid #bfe0f2; background:rgba(255,255,255,.94);
+    font-size:18px; cursor:pointer; box-shadow:0 3px 0 rgba(70,130,165,.25);
+    display:grid; place-items:center; padding:0; font-family:inherit;
+  }
+  .iconbtn:active { transform:translateY(2px); box-shadow:none; }
+
+  #bottombar {
+    left:8px; right:8px;
+    bottom:calc(8px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    display:flex; justify-content:space-between; align-items:flex-end; gap:8px;
+  }
+  .stat {
+    background:rgba(255,255,255,.9); border:3px solid #bfe0f2; border-radius:16px;
+    padding:6px 12px; font-weight:800; font-size:14px; line-height:1.45;
+    box-shadow:0 3px 0 rgba(70,130,165,.22);
+  }
+  .stat .sub { font-size:11.5px; color:#5b7d8f; font-weight:700; }
+  #carrybar { width:118px; height:9px; background:#dcebf3; border-radius:99px; overflow:hidden; margin-top:3px; }
+  #carryfill { height:100%; width:0%; background:linear-gradient(90deg,#57b7e6,#2f8fc4); border-radius:99px; transition:width .15s; }
+  #carryfill.fillet { background:linear-gradient(90deg,#ffb3c2,#ff7d9c); }
+  .stars { color:#f2a81d; letter-spacing:2px; font-size:15px; }
+
+  #toast {
+    position:absolute; z-index:8; left:50%; top:22%; transform:translate(-50%,-50%) scale(.8);
+    background:linear-gradient(180deg,#fff8dd,#ffe9a8); border:4px solid #f2b63c; color:#7a5200;
+    border-radius:22px; padding:16px 26px; text-align:center; font-weight:800;
+    box-shadow:0 10px 30px rgba(90,60,0,.3); opacity:0; pointer-events:none;
+    transition:opacity .25s, transform .25s cubic-bezier(.2,1.6,.4,1); max-width:88vw;
+  }
+  #toast.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
+  #toast .big { font-size:25px; line-height:1.3; }
+  #toast .small { font-size:14px; color:#9a6d14; margin-top:4px; }
+
+  #overlay {
+    position:absolute; inset:0; z-index:10; display:flex; align-items:center; justify-content:center;
+    background:rgba(28,58,78,.45); backdrop-filter:blur(3px); padding:16px;
+  }
+  #overlay.hidden { display:none; }
+  .card {
+    background:linear-gradient(180deg,#ffffff,#eef7fd); border:4px solid #a9d6ef; border-radius:28px;
+    max-width:520px; width:100%; padding:24px 24px 20px; text-align:center;
+    box-shadow:0 18px 50px rgba(20,50,70,.4); max-height:92dvh; overflow:auto;
+  }
+  .card h1 { margin:0 0 4px; font-size:29px; font-weight:800; color:#1d5f86; line-height:1.3; }
+  .card .lead { margin:0 0 14px; font-size:14.5px; color:#4d6f81; font-weight:700; line-height:1.6; }
+  .steps { display:flex; gap:8px; margin:0 0 14px; }
+  .step {
+    flex:1; background:#fff; border:3px solid #dceef8; border-radius:16px; padding:10px 4px 8px;
+    font-size:12.5px; font-weight:800; color:#35637d; line-height:1.45;
+  }
+  .step .n {
+    display:grid; place-items:center; width:26px; height:26px; margin:0 auto 5px; border-radius:50%;
+    background:#3aa3d8; color:#fff; font-size:14px;
+  }
+  .step:nth-child(2) .n { background:#ff8fab; }
+  .step:nth-child(3) .n { background:#f2a81d; }
+  .step:nth-child(4) .n { background:#58b368; }
+  .controls { font-size:13.5px; font-weight:700; color:#4d6f81; line-height:1.75; margin:0 0 16px; }
+  .controls b { color:#1d5f86; background:#e2f1fa; border-radius:7px; padding:1px 7px; }
+  #startbtn, #continuebtn {
+    font-family:inherit; font-size:20px; font-weight:800; color:#fff; cursor:pointer;
+    background:linear-gradient(180deg,#ffb03a,#f28c13); border:none; border-radius:999px;
+    padding:14px 46px; min-height:56px; box-shadow:0 5px 0 #c46d05, 0 10px 22px rgba(200,110,0,.35);
+  }
+  #startbtn:active, #continuebtn:active { transform:translateY(4px); box-shadow:0 1px 0 #c46d05; }
+  .note { margin:12px 0 0; font-size:12px; color:#7d9cae; font-weight:700; }
+
+  @media (max-width:560px) {
+    #objective { font-size:13px; padding:7px 8px; }
+    #wallet { font-size:16px; min-width:82px; padding-right:10px; }
+    .card h1 { font-size:24px; }
+    .steps { flex-wrap:wrap; } .step { flex:1 1 40%; }
+    .stat { font-size:12.5px; padding:5px 8px; }
+    .stat .sub { font-size:10.5px; white-space:nowrap; }
+    #carrybar { width:88px; }
+    #toast { top:30%; padding:12px 18px; border-width:3px; }
+    #toast .big { font-size:19px; }
+    #toast .small { font-size:12.5px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #wallet.bump { animation:none; }
+    #toast { transition:opacity .2s; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" aria-label="魚すくい集落ゲームの画面"></canvas>
+
+  <div class="hud" id="topbar">
+    <div class="pill" id="wallet"><span class="coin">¥</span><span id="money">0</span></div>
+    <div id="objective">川で魚をすくおう</div>
+    <button class="iconbtn" id="soundbtn" aria-label="音のオン・オフ" title="音">♪</button>
+    <button class="iconbtn" id="resetbtn" aria-label="最初からやり直す" title="最初から">↺</button>
+  </div>
+
+  <div class="hud" id="bottombar">
+    <div class="stat">
+      <span id="carrylabel">手ぶら</span> <span id="carrycount"></span>
+      <div id="carrybar"><div id="carryfill"></div></div>
+      <div class="sub" id="pricesub">切り身 1つ ¥20</div>
+    </div>
+    <div class="stat" style="text-align:right">
+      <span class="stars" id="stars">☆☆☆☆☆☆</span>
+      <div class="sub" id="popsub">集落 Lv.0 ・ 住民 3人</div>
+      <div class="sub" id="defensesub">手伝い0・職人0・兵士0</div>
+    </div>
+  </div>
+
+  <div id="toast"><div class="big" id="toastbig"></div><div class="small" id="toastsmall"></div></div>
+
+  <div id="overlay">
+    <div class="card">
+      <h1 id="cardtitle">雪原の魚すくい集落</h1>
+      <p class="lead" id="cardlead">広告で見たあの気持ちよさ、そのまま遊べる試作だよ。<br>魚をすくって、切り身にして、配って、集落を広げよう。</p>
+      <div class="steps" id="steps">
+        <div class="step"><span class="n">1</span>川に入って<br>魚をすくう</div>
+        <div class="step"><span class="n">2</span>加工台で<br>切り身にする</div>
+        <div class="step"><span class="n">3</span>生存者に配って<br>お金を山積みに</div>
+        <div class="step"><span class="n">4</span>床パネルを踏んで<br>集落を解放</div>
+      </div>
+      <p class="controls" id="controls">
+        移動：<b>ドラッグ</b> または <b>タップした場所へ歩く</b><br>
+        PCは <b>矢印キー / WASD</b> でも動けるよ
+      </p>
+      <button id="startbtn">はじめる</button>
+      <p class="note" id="cardnote">集落パネルは ¥100 → ¥200 → ¥500 → ¥1,000 → ¥2,000 → ¥5,000 の順に解放。自動販売ベルトは ¥300。<br>南の増設パネルで、お手伝い・加工職人・加工台・販売台・兵士を増やせるよ。お手伝いは混み具合を見て仕事を分け合うよ。オオカミはランダムに来て、集落が育つほど頻繁に・たくさん来るから兵士で守ろう。川は浅瀬まで入れて、奥の深い所には入れないよ</p>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   雪原の魚すくい集落（試作）
+   すくう → 加工 → 配る → お金が山積み → パネルを踏んで解放
+   ============================================================ */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let VW = 0, VH = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  VW = window.innerWidth; VH = window.innerHeight;
+  canvas.width = Math.round(VW * DPR); canvas.height = Math.round(VH * DPR);
+}
+window.addEventListener('resize', resize); resize();
+
+const WORLD = { w: 1600, h: 1100 };
+const RIVER_X = 372;                 // 川の右岸のだいたいの位置
+const RIVER_MIN_X = 282;             // これより西は深いので入れない（浅瀬の西端）
+const TABLE_POS = [{ x: 650, y: 470 }, { x: 650, y: 205 }, { x: 650, y: 735 }];   // 加工台（増設で北・南にも）
+const COUNTER_POS = [{ x: 925, y: 470 }, { x: 925, y: 205 }, { x: 925, y: 735 }]; // 販売台（加工台と対になる）
+const TABLE = TABLE_POS[0];
+const COUNTER = COUNTER_POS[0];
+const PILE = { x: 925, y: 622 };     // お金の山
+
+const UNLOCKS = [
+  { cost: 100,  x: 452, y: 292, name: '大きな網小屋',   desc: '一度に運べる量 8 → 18、すくうのも速くなった！' },
+  { cost: 200,  x: 480, y: 700, name: 'お手伝いさん',   desc: '川から加工台へ魚を運んでくれる仲間が来た！' },
+  { cost: 500,  x: 925, y: 322, name: 'カウンター拡張', desc: '切り身 ¥20 → ¥30、並ぶ生存者が増えた！' },
+  { cost: 1000, x: 1265, y: 300, name: 'テント集落',    desc: '切り身 ¥30 → ¥45、集落らしくなってきた！' },
+  { cost: 2000, x: 1265, y: 668, name: '加工職人の工房', desc: '加工職人と配膳係が加わって、加工と自動販売が速くなった！ ¥60' },
+  { cost: 5000, x: 810, y: 888, name: '焚き火広場',     desc: '大集落の完成！ 切り身 ¥90 で大繁盛！' },
+];
+/* 集落パネルとは別枠の自動販売の仕組み。
+   残額を払い切れるだけお金が貯まってロックが外れてからでないと支払いは始まらない。
+   解放すると加工台の切り身は手で受け取れなくなり、ベルトで運ばれて自動で売れ、
+   お金は山に積み上がる。 */
+const AUTO_SELL = { cost: 300, x: 788, y: 552, name: '自動販売ベルト',
+  desc: '切り身は手で受け取らず、ベルトで自動で売れてお金が山に積み上がるよ！' };
+
+/* 南の増設・雇用パネル（何度も買える。自動販売と同じく、全額貯まって
+   ロックが外れてからでないと支払いは始まらない） */
+const EXPANSIONS = [
+  { id: 'fish',      x: 405,  y: 1008, icon: '魚', name: '魚のお手伝い',   gate: 2, gateText: 'お手伝いさん解放後', max: 6 },
+  { id: 'table',     x: 590,  y: 1008, icon: '加', name: '加工台を増やす', gate: 1, gateText: '網小屋解放後',       max: 3 },
+  { id: 'craftsman', x: 775,  y: 1008, icon: '職', name: '加工職人を雇う', gate: 2, gateText: 'お手伝いさん解放後', max: 6 },
+  { id: 'counter',   x: 960,  y: 1008, icon: '売', name: '販売台を増やす', gate: 3, gateText: 'カウンター拡張後',   max: 3 },
+  { id: 'fillet',    x: 1145, y: 1008, icon: '配', name: '配膳のお手伝い', gate: 5, gateText: '加工職人の工房後',   max: 4 },
+  { id: 'soldier',   x: 1330, y: 1008, icon: '兵', name: '兵士を雇う',     gate: 0, gateText: '',                   max: 6 },
+];
+
+let S; // ゲーム状態
+function freshState() {
+  return {
+    started: false, cleared: false, time: 0,
+    money: 0, pile: 0, totalEarned: 0, totalServed: 0,
+    level: 0,                       // 解放済み数
+    autoSell: false, autoPaid: 0, autoPop: 0,
+    capacity: 8, price: 20,
+    player: { x: 520, y: 520, vx: 0, vy: 0, dir: 1, moving: false, bob: 0,
+              carryType: null, carry: 0, target: null },
+    tableCount: 1, counterCount: 1,
+    tables: TABLE_POS.map((pos, i) => makeStation('table', i, pos)),
+    counters: COUNTER_POS.map((pos, i) => makeStation('counter', i, pos)),
+    timers: { scoop: 0, deposit: 0, pickup: 0, serve: 0, panel: 0,
+              autoPanel: 0, playerAttack: 0, repairHint: 0, expPanel: 0, riverHint: 0 },
+    panelPaid: 0, panelPop: 0, expPaid: {}, expPop: 0, lastExpId: null, expCooldownId: null,
+    survivors: [], helpers: [], craftsmen: [], soldiers: [], enemies: [], nextUid: 1,
+    waveNum: 0, waveTimer: 105 + Math.random() * 40, waveWarned: false,  // 最初はなかなか来ない
+    cam: { x: 520, y: 520 },
+  };
+}
+S = freshState();
+
+/* 自動販売ベルトのロックが外れているか。
+   残額を全額払えるお金を持っているときだけ true で、このときだけ課金できる。
+   支払い中は所持金と残額が同額ずつ減るので、途中でロックに戻ることはない。 */
+function autoSellPayable() {
+  return !S.autoSell && S.money + 0.01 >= AUTO_SELL.cost - S.autoPaid;
+}
+
+/* ---------- 施設（加工台・販売台） ---------- */
+function makeStation(kind, idx, pos) {
+  return { kind, idx, x: pos.x, y: pos.y, fish: 0, fillets: 0,
+           hp: 100, maxHp: 100, broken: false, processTimer: 0, autoTimer: 0,
+           repairPaid: 0, repairProgress: 0, shake: 0 };
+}
+function activeTables() { return S.tables.slice(0, S.tableCount); }
+function activeCounters() { return S.counters.slice(0, S.counterCount); }
+function totalTableFish() { return activeTables().reduce((a, t) => a + t.fish, 0); }
+function totalTableFillets() { return activeTables().reduce((a, t) => a + t.fillets, 0); }
+function brokenFacilities() {
+  return activeTables().concat(activeCounters()).filter(f => f.broken);
+}
+function helperCount(role) { return S.helpers.filter(h => h.role === role).length; }
+function nearestOf(list, from) {
+  let best = null, bd = Infinity;
+  for (const o of list) { const d = dist(from, o); if (d < bd) { bd = d; best = o; } }
+  return best;
+}
+
+/* ---------- 増設・雇用 ---------- */
+function expansionCount(e) {
+  if (e.id === 'fish') return helperCount('fish');
+  if (e.id === 'fillet') return helperCount('fillet');
+  if (e.id === 'table') return S.tableCount;
+  if (e.id === 'counter') return S.counterCount;
+  if (e.id === 'craftsman') return S.craftsmen.length;
+  return S.soldiers.length;
+}
+function expansionCost(e) {
+  const n = expansionCount(e);
+  if (e.id === 'fish') return 400 * Math.pow(2, Math.max(0, n - 1));
+  if (e.id === 'fillet') return 1200 * Math.pow(2, Math.max(0, n - 1));
+  if (e.id === 'table') return [600, 1800][n - 1] || 0;
+  if (e.id === 'counter') return [800, 2400][n - 1] || 0;
+  if (e.id === 'craftsman') return 650 * Math.pow(2, n);
+  return 500 * Math.pow(2, n);
+}
+function expansionPayable(e) {
+  return S.level >= e.gate && expansionCount(e) < e.max &&
+    S.money + 0.01 >= expansionCost(e) - (S.expPaid[e.id] || 0);
+}
+
+/* ---------- 修理 ---------- */
+function repairBaseCost(f) { return 80 + f.idx * 40; }
+function cannotEarn() {
+  return totalTableFillets() === 0 && S.player.carryType !== 'fillet' &&
+    (activeTables().every(t => t.broken) || activeCounters().every(c => c.broken));
+}
+function repairRemaining(f) {
+  const remain = repairBaseCost(f) - f.repairPaid;
+  // 稼ぐ手段が全部壊れて修理代も払えないときは、みんなで無料修理（詰み防止）
+  if (remain > 0 && cannotEarn() && S.money + S.pile < remain) return 0;
+  return Math.max(0, remain);
+}
+
+/* ---------- 演出用エンティティ ---------- */
+let particles = [], floaters = [], flyers = [], footprints = [], snowflakes = [];
+let riverFish = [];
+const COATS = ['#e0655a','#5a8fe0','#58b368','#b07fe0','#e09a3e','#4fb8b0','#e07fa8','#7a8a99','#d84f6e'];
+function spawnRiverFish() {
+  riverFish = [];
+  for (let i = 0; i < 26; i++) riverFish.push({
+    x: 60 + Math.random() * 270, y: 60 + Math.random() * (WORLD.h - 120),
+    a: Math.random() * Math.PI * 2, sp: 14 + Math.random() * 26,
+    s: 0.8 + Math.random() * 0.7, ph: Math.random() * 9,
+  });
+}
+spawnRiverFish();
+for (let i = 0; i < 90; i++) snowflakes.push({
+  x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.6,
+  sp: 18 + Math.random() * 34, sway: Math.random() * 9,
+});
+
+/* 飾り（木・岩）は決定的に配置 */
+function seeded(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+const decor = [];
+for (let i = 0; i < 70; i++) {
+  const x = 430 + seeded(i) * 1120, y = 60 + seeded(i + 100) * 990;
+  const near = (px, py, r) => Math.hypot(x - px, y - py) < r;
+  if (TABLE_POS.some(t => near(t.x, t.y, 170)) || COUNTER_POS.some(c => near(c.x, c.y, 210)) || near(PILE.x, PILE.y, 130)) continue;
+  if (EXPANSIONS.some(e => near(e.x, e.y, 130))) continue;
+  if (UNLOCKS.some(u => near(u.x, u.y, 150))) continue;
+  if (y > 380 && y < 760 && x < 1120) continue;              // 中央の作業エリアは空ける
+  decor.push({ x, y, kind: seeded(i + 200) < 0.72 ? 'pine' : 'rock', s: 0.75 + seeded(i + 300) * 0.8 });
+}
+
+/* ---------- 生存者 ---------- */
+function perCounterCap() { return S.level >= 6 ? 5 : S.level >= 4 ? 4 : 3; }
+function survivorCap() { return perCounterCap() * S.counterCount; }
+function slotPos(counterIdx, i) {
+  // 各販売台の東側に蛇行して並ぶ
+  const c = COUNTER_POS[counterIdx];
+  const col = Math.floor(i / 3), row = i % 3;
+  return { x: c.x + 99 + col * 74, y: c.y - 72 + row * 72 + (col % 2) * 18 };
+}
+function makeSurvivor(counterIdx, slot, fromEdge) {
+  const p = slotPos(counterIdx, slot);
+  return {
+    counterIdx, slot, state: fromEdge ? 'enter' : 'queue',
+    x: fromEdge ? p.x + 290 : p.x, y: fromEdge ? p.y + 46 : p.y,
+    coat: COATS[Math.floor(Math.random() * COATS.length)],
+    bob: Math.random() * 9, happy: 0, dir: -1, moving: false, carry: 0,
+  };
+}
+function refillSurvivors(initial) {
+  const cap = perCounterCap();
+  for (let ci = 0; ci < S.counterCount; ci++) {
+    const used = new Set(S.survivors.filter(sv => sv.counterIdx === ci && sv.state !== 'leave').map(sv => sv.slot));
+    for (let i = 0; i < cap; i++) if (!used.has(i)) S.survivors.push(makeSurvivor(ci, i, !initial));
+  }
+}
+function frontSurvivor(counterIdx) {
+  return S.survivors.find(sv => sv.counterIdx === counterIdx && sv.slot === 0 && sv.state === 'queue');
+}
+
+/* ---------- お手伝い ---------- */
+function makeHelper(role, x, y) {
+  const lane = helperCount(role);
+  const uid = S.nextUid++;
+  return { role, job: role, uid, x, y, dir: 1, bob: Math.random() * 9, moving: false,
+           carryType: null, carry: 0, carryGoal: 5,
+           state: role === 'fish' ? 'toRiver' : 'toTable',
+           timer: 0, think: (uid * 0.17) % 0.8, jobSince: -99, lane,
+           tableIdx: 0, counterIdx: 0, repairTarget: null,
+           riverX: 304 + (uid % 3) * 13,
+           riverY: clamp(470 + ((lane % 6) - 2.5) * 58, 130, WORLD.h - 130),
+           safeX: 452, safeY: 470, bubble: '', bubbleT: 0, bubbleCd: 0,
+           coat: role === 'fish'
+             ? ['#3aa3d8', '#2f8fc4', '#4fb8b0', '#5a8fe0', '#35a3a8', '#7a6fd0'][lane % 6]
+             : ['#ff8fab', '#e07fa8', '#d84f6e', '#b07fe0'][lane % 4] };
+}
+function makeCraftsman(x, y) {
+  const uid = S.nextUid++;
+  const n = S.craftsmen.length;
+  return { uid, x, y, dir: 1, bob: Math.random() * 9, moving: false,
+           carryType: null, carry: 0, state: 'toTable', timer: 0,
+           think: (uid * 0.23) % 1.7, tableIdx: 0, slot: 0, fleeUntil: 0,
+           safeX: 470, safeY: 470, bubble: '', bubbleT: 0, bubbleCd: 0,
+           coat: ['#7a6fd0', '#5a6e7d', '#8a5a3b', '#4a7d6e', '#a65a7d', '#6e5a8a'][n % 6] };
+}
+function makeSoldier(x, y) {
+  return { x, y, dir: -1, bob: Math.random() * 9, moving: false, carry: 0,
+           hp: 100, maxHp: 100, state: 'patrol', timer: 0,
+           postIdx: S.soldiers.length % 6, coat: '#4a6e8a' };
+}
+function makeEnemy(wave, i) {
+  return { x: 1470 + (i % 2) * 60, y: 200 + i * 150 + Math.random() * 60,
+           dir: -1, bob: Math.random() * 9, moving: false, carry: 0,
+           hp: Math.round(34 + (wave - 1) * 8 + Math.min(26, threatLevel() * 1.1)),
+           maxHp: Math.round(34 + (wave - 1) * 8 + Math.min(26, threatLevel() * 1.1)),
+           speed: Math.min(88 + wave * 2.5, 118), timer: Math.random() * 0.4,
+           kx: 0, ky: 0, target: null, flash: 0 };
+}
+
+/* ---------- 音（WebAudio 合成） ----------
+   スマホでは AudioContext が suspended / interrupted のまま止まったり、
+   iPhone のマナーモードで WebAudio が消音されたりするので、
+   ユーザーのタップ・キー操作のたびに起こし直し、無音ループ再生で
+   再生カテゴリに切り替えてマナーモードでも鳴るようにする。 */
+let audio = null, masterGain = null, soundOn = true, audioUnlocked = false, silentEl = null;
+function makeSilentWavUrl() {
+  // 0.1 秒の無音 WAV をその場で組み立てる（外部ファイル不要）
+  const rate = 8000, samples = 800;
+  const buf = new ArrayBuffer(44 + samples * 2), v = new DataView(buf);
+  const wstr = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  wstr(0, 'RIFF'); v.setUint32(4, 36 + samples * 2, true); wstr(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  wstr(36, 'data'); v.setUint32(40, samples * 2, true);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+function startSilentLoop() {
+  try {
+    if (!silentEl) {
+      silentEl = new Audio(makeSilentWavUrl());
+      silentEl.loop = true;
+      silentEl.setAttribute('playsinline', '');
+    }
+    if (silentEl.paused) { const p = silentEl.play(); if (p && p.catch) p.catch(() => {}); }
+  } catch (e) {}
+}
+function initAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  if (!audio) {
+    try {
+      audio = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = audio.createGain(); masterGain.gain.value = 0.9;
+      const comp = audio.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.ratio.value = 8;
+      masterGain.connect(comp); comp.connect(audio.destination);
+    } catch (e) { audio = null; }
+  }
+  if (!audio) return;
+  if (audio.state !== 'running') {
+    const p = audio.resume(); if (p && p.catch) p.catch(() => {});
+  }
+  if (!audioUnlocked) {
+    // ユーザー操作の中で実際に音を1つ鳴らして iOS のロックを外す
+    try {
+      const src = audio.createBufferSource();
+      src.buffer = audio.createBuffer(1, 1, audio.sampleRate);
+      src.connect(audio.destination); src.start(0);
+      audioUnlocked = true;
+    } catch (e) {}
+  }
+  if (soundOn) startSilentLoop();
+}
+/* どの操作でも音を起こす（開始ボタン以外でも復帰できるように） */
+['pointerdown', 'touchend', 'keydown'].forEach(ev =>
+  window.addEventListener(ev, () => { if (soundOn) initAudio(); }, { passive: true }));
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && soundOn && S.started) initAudio();
+});
+function tone(f0, f1, dur, type, vol, delay) {
+  if (!audio || !soundOn) return;
+  if (audio.state !== 'running') {
+    const p = audio.resume(); if (p && p.catch) p.catch(() => {});
+  }
+  const t = audio.currentTime + (delay || 0);
+  const peak = Math.min((vol || 0.12) * 2.6, 0.5);   // スマホのスピーカーでも聞こえる音量に
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type || 'sine';
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(f1, 1), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + Math.min(0.01, dur * 0.3));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(masterGain || audio.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+const sfx = {
+  start()  { [659, 784, 1047].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.13, i * 0.09)); },
+  scoop()  { tone(520, 940, 0.12, 'sine', 0.10); },
+  plop()   { tone(300, 140, 0.10, 'triangle', 0.12); },
+  chop()   { tone(190, 90, 0.07, 'square', 0.05); },
+  coin()   { tone(1320, 1320, 0.07, 'square', 0.05); tone(1760, 1760, 0.16, 'square', 0.05, 0.06); },
+  collect(n) { for (let i = 0; i < Math.min(6, 2 + n / 60); i++) tone(990 + i * 220, 990 + i * 220, 0.12, 'square', 0.05, i * 0.05); },
+  tick()   { tone(1560, 1560, 0.04, 'square', 0.03); },
+  unlock() { [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.28, 'triangle', 0.14, i * 0.11)); },
+  fanfare(){ [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.34, 'triangle', 0.15, i * 0.14)); },
+  horn()   { tone(392, 392, 0.32, 'sawtooth', 0.07); tone(392, 392, 0.42, 'sawtooth', 0.07, 0.36); },
+  hit()    { tone(220, 90, 0.09, 'square', 0.08); },
+  broken() { tone(320, 70, 0.5, 'sawtooth', 0.09); },
+  repair() { [659, 880, 1175].forEach((f, i) => tone(f, f, 0.2, 'triangle', 0.12, i * 0.09)); },
+};
+/* ほのぼの BGM（ペンタトニックのループ、♪ボタンで効果音と一緒に止まる） */
+const BGM_NOTES = [523, 659, 784, 659, 880, 784, 659, 587,
+                   523, 659, 784, 880, 784, 659, 587, 0];
+let bgmStep = 0;
+setInterval(() => {
+  if (!audio || !soundOn || !S.started || audio.state !== 'running') return;
+  const f = BGM_NOTES[bgmStep % BGM_NOTES.length];
+  if (f) tone(f, f, 0.36, 'triangle', 0.028);
+  if (bgmStep % 4 === 0) tone((f || 523) / 2, (f || 523) / 2, 0.8, 'sine', 0.034);
+  bgmStep++;
+}, 430);
+
+/* ---------- 入力 ---------- */
+const keys = {};
+window.addEventListener('keydown', e => {
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+  keys[e.key.toLowerCase()] = true;
+  if (S.started) S.player.target = null;
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+let joy = null; // {ox,oy,x,y,t}
+canvas.addEventListener('pointerdown', e => {
+  if (!S.started) return;
+  canvas.setPointerCapture(e.pointerId);
+  joy = { ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t: performance.now() };
+});
+canvas.addEventListener('pointermove', e => { if (joy) { joy.x = e.clientX; joy.y = e.clientY; } });
+function pointerEnd(e) {
+  if (!joy) return;
+  const dx = joy.x - joy.ox, dy = joy.y - joy.oy;
+  const quick = performance.now() - joy.t < 260;
+  if (quick && Math.hypot(dx, dy) < 14) {
+    // タップした場所へ歩く
+    S.player.target = {
+      x: clamp(e.clientX - VW / 2 + S.cam.x, RIVER_MIN_X + 14, WORLD.w - 60),
+      y: clamp(e.clientY - VH / 2 + S.cam.y, 70, WORLD.h - 60),
+    };
+    ring(S.player.target.x, S.player.target.y, '#3aa3d8');
+  }
+  joy = null;
+}
+canvas.addEventListener('pointerup', pointerEnd);
+canvas.addEventListener('pointercancel', () => { joy = null; });
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+function fmt(n) { return '¥' + Math.floor(n).toLocaleString('ja-JP'); }
+
+/* ---------- 演出ヘルパー ---------- */
+function burst(x, y, color, n, spread) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * (spread || 130);
+    particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60,
+      life: 0.55 + Math.random() * 0.5, t: 0, color, r: 2.5 + Math.random() * 3.5, grav: 260 });
+  }
+}
+function ring(x, y, color) {
+  particles.push({ x, y, vx: 0, vy: 0, life: 0.45, t: 0, color, r: 6, ring: true, grav: 0 });
+}
+function floater(x, y, text, color, size) {
+  floaters.push({ x, y, text, color: color || '#fff', size: size || 17, t: 0, life: 1.15 });
+}
+function flyCoin(x, y, tx, ty, kind, onArrive) {
+  flyers.push({ x, y, sx: x, sy: y, tx, ty, t: 0, dur: 0.55 + Math.random() * 0.25,
+    kind: kind || 'coin', onArrive, arc: 60 + Math.random() * 50 });
+}
+
+/* ---------- 解放 ---------- */
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+function showToast(big, small, ms) {
+  document.getElementById('toastbig').textContent = big;
+  document.getElementById('toastsmall').textContent = small || '';
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms || 2600);
+}
+function applyUnlock(i) {
+  const u = UNLOCKS[i];
+  S.level = i + 1; S.panelPaid = 0; S.panelPop = 1;
+  burst(u.x, u.y - 30, '#ffd23e', 46, 220);
+  burst(u.x, u.y - 30, '#7fd0f5', 30, 180);
+  ring(u.x, u.y, '#ffd23e');
+  if (i === 0) { S.capacity = 18; }
+  if (i === 1) { S.helpers.push(makeHelper('fish', u.x, u.y - 40)); }
+  if (i === 2) { S.price = 30; refillSurvivors(false); }
+  if (i === 3) { S.price = 45; refillSurvivors(false); }
+  if (i === 4) {
+    S.price = 60;
+    S.helpers.push(makeHelper('fillet', u.x - 40, u.y - 40));
+    if (S.craftsmen.length < 6) {
+      const c = makeCraftsman(u.x + 56, u.y - 30);
+      S.craftsmen.push(c); assignCraftsman(c);
+    }
+  }
+  if (i === 5) {
+    S.price = 90; refillSurvivors(false); S.cleared = true;
+    sfx.fanfare();
+    for (let k = 0; k < 5; k++)
+      setTimeout(() => burst(S.player.x + (Math.random() - 0.5) * 420,
+        S.player.y - 120 - Math.random() * 120,
+        ['#ffd23e','#ff8fab','#7fd0f5','#8fe08a'][k % 4], 40, 200), k * 220);
+    showToast('大集落の完成！', u.desc + '　このまま遊び続けられるよ', 4200);
+  } else {
+    sfx.unlock();
+    showToast('解放！ ' + u.name, u.desc, 3000);
+  }
+  updateHUD(true);
+}
+function unlockAutoSell() {
+  S.autoSell = true; S.autoPaid = 0; S.autoPop = 1;
+  burst(AUTO_SELL.x, AUTO_SELL.y - 24, '#ff8fab', 40, 200);
+  burst(788, 462, '#ffd23e', 34, 180);
+  ring(AUTO_SELL.x, AUTO_SELL.y, '#ff8fab');
+  ring(788, 476, '#ffd23e');
+  sfx.unlock();
+  showToast('解放！ ' + AUTO_SELL.name, AUTO_SELL.desc, 3400);
+  updateHUD();
+}
+
+/* ---------- 目標ガイド ---------- */
+function objective() {
+  const p = S.player, next = UNLOCKS[S.level];
+  if (S.enemies.length > 0) {
+    const e = nearestOf(S.enemies, p);
+    return { text: S.soldiers.length > 0
+        ? 'オオカミが施設を襲ってる！ 兵士と一緒に守ろう'
+        : 'オオカミが施設を襲ってる！ 近づいて網で追い払うか、南のパネルで<b>兵士</b>を雇おう',
+      x: e.x, y: e.y };
+  }
+  const broken = brokenFacilities();
+  if (broken.length > 0) {
+    const f = nearestOf(broken, p);
+    const remain = repairRemaining(f);
+    const name = f.kind === 'table' ? '加工台' : '販売台';
+    if (remain > 0 && S.money < remain && S.money + S.pile >= remain)
+      return { text: 'お金の山を回収して、壊れた' + name + 'を修理しよう', x: PILE.x, y: PILE.y };
+    return { text: '壊れた' + name + 'のそばに立って修理しよう' +
+      (remain > 0 ? '（あと <b>' + fmt(remain) + '</b>）' : '（みんなで無料修理）'), x: f.x, y: f.y };
+  }
+  if (S.waveTimer <= 8)
+    return { text: 'まもなくオオカミが来る！ ' +
+      (S.soldiers.length === 0 ? '南のパネルで<b>兵士</b>を雇って備えよう' : '兵士たち、頼んだよ'),
+      x: S.soldiers.length === 0 ? 1330 : TABLE.x, y: S.soldiers.length === 0 ? 1008 : TABLE.y };
+  if (p.carryType === 'fish') {
+    const t = nearestOf(activeTables().filter(t => !t.broken), p) || TABLE;
+    return { text: '加工台へ運ぼう', x: t.x, y: t.y };
+  }
+  if (p.carryType === 'fillet') {
+    const c = nearestOf(activeCounters().filter(c => !c.broken), p) || COUNTER;
+    return { text: '販売台で生存者に配ろう', x: c.x, y: c.y };
+  }
+  const canAuto = autoSellPayable();
+  if (canAuto && S.level >= 2)
+    return { text: '床パネルを踏んで <b>' + AUTO_SELL.name + '</b> を解放しよう', x: AUTO_SELL.x, y: AUTO_SELL.y };
+  if (next && S.money >= next.cost)
+    return { text: '光る床パネルを踏んで <b>' + next.name + '</b> を解放しよう', x: next.x, y: next.y };
+  if (canAuto)
+    return { text: '床パネルを踏んで <b>' + AUTO_SELL.name + '</b> を解放しよう', x: AUTO_SELL.x, y: AUTO_SELL.y };
+  const craftExp = EXPANSIONS.find(e => e.id === 'craftsman');
+  if (totalTableFish() >= 14 && expansionPayable(craftExp))
+    return { text: '加工が追いついてない！ 南のパネルで<b>加工職人</b>を増やそう', x: craftExp.x, y: craftExp.y };
+  if (S.pile > 0 && (!next || S.money + S.pile >= next.cost || S.pile >= 200 ||
+      (!S.autoSell && S.money + S.pile >= AUTO_SELL.cost - S.autoPaid)))
+    return { text: 'お金の山を踏んで回収しよう', x: PILE.x, y: PILE.y };
+  if (totalTableFillets() > 0 && !S.autoSell) {
+    const t = nearestOf(activeTables().filter(t => t.fillets > 0 && !t.broken), p) || TABLE;
+    return { text: '加工台で切り身を受け取ろう', x: t.x, y: t.y };
+  }
+  if (totalTableFillets() > 0 && S.autoSell)
+    return { text: '切り身は自動販売中！ 川で魚を補充しよう', x: 322, y: 500 };
+  if (totalTableFish() > 0) return { text: '加工中… 川でもっとすくってこよう', x: 322, y: 500 };
+  if (!next) {
+    const e = EXPANSIONS.find(e => expansionPayable(e));
+    if (e) return { text: '南のパネルで <b>' + e.name + '</b> ができるよ', x: e.x, y: e.y };
+    return { text: '大集落で大繁盛！ 増設してさらに大きくしよう', x: 322, y: 500 };
+  }
+  if (!S.autoSell && S.level >= 2)
+    return { text: '川で魚をすくおう（自動販売ベルトまで <b>' +
+      fmt(AUTO_SELL.cost - S.autoPaid - S.money - S.pile) + '</b>）', x: 322, y: 500 };
+  return { text: '川で魚をすくおう（次の解放まで <b>' + fmt(next.cost - S.money - S.pile) + '</b>）', x: 322, y: 500 };
+}
+
+/* ---------- 更新 ---------- */
+function moveActor(a, dx, dy, speed, dt) {
+  const len = Math.hypot(dx, dy);
+  a.moving = len > 0.01;
+  if (!a.moving) return;
+  a.x += (dx / len) * speed * dt;
+  a.y += (dy / len) * speed * dt;
+  if (Math.abs(dx) > 0.1) a.dir = dx > 0 ? 1 : -1;
+  a.bob += dt * 11;
+  a.x = clamp(a.x, RIVER_MIN_X, WORLD.w - 56);   // 川の深い奥側には誰も入れない
+  a.y = clamp(a.y, 76, WORLD.h - 52);
+}
+function collide(a) {
+  // 加工台とカウンターはすり抜けない
+  const boxes = activeTables().map(t => ({ x: t.x - 62, y: t.y - 26, w: 124, h: 52 }))
+    .concat(activeCounters().map(c => ({ x: c.x - 70, y: c.y - 26, w: 140, h: 52 })));
+  for (const b of boxes) {
+    const cx = clamp(a.x, b.x, b.x + b.w), cy = clamp(a.y, b.y, b.y + b.h);
+    const d = Math.hypot(a.x - cx, a.y - cy);
+    if (d < 22 && d > 0.001) { a.x += (a.x - cx) / d * (22 - d); a.y += (a.y - cy) / d * (22 - d); }
+    else if (d <= 0.001) a.y = b.y + b.h + 22;
+  }
+}
+
+function update(dt) {
+  S.time += dt;
+  const p = S.player;
+
+  /* --- 移動入力 --- */
+  let dx = 0, dy = 0;
+  if (keys['arrowleft'] || keys['a']) dx -= 1;
+  if (keys['arrowright'] || keys['d']) dx += 1;
+  if (keys['arrowup'] || keys['w']) dy -= 1;
+  if (keys['arrowdown'] || keys['s']) dy += 1;
+  if (joy) {
+    const jx = joy.x - joy.ox, jy = joy.y - joy.oy;
+    if (Math.hypot(jx, jy) > 12) { dx = jx; dy = jy; p.target = null; }
+  }
+  if (dx === 0 && dy === 0 && p.target) {
+    dx = p.target.x - p.x; dy = p.target.y - p.y;
+    if (Math.hypot(dx, dy) < 14) { p.target = null; dx = dy = 0; }
+  }
+  const speed = p.carry > 10 ? 252 : 292;
+  moveActor(p, dx, dy, speed, dt);
+  collide(p);
+  S.timers.riverHint -= dt;
+  if (dx < 0 && p.x <= RIVER_MIN_X + 2 && S.timers.riverHint <= 0) {
+    S.timers.riverHint = 2.6;
+    floater(p.x + 34, p.y - 84, '深いからここまで！', '#1d7fb8', 16);
+    ring(RIVER_MIN_X, p.y + 10, '#bfe9ff');
+  }
+  if (p.moving && Math.random() < dt * 7)
+    footprints.push({ x: p.x + (Math.random() - 0.5) * 12, y: p.y + 20, t: 0, life: 2.4 });
+
+  /* --- すくう --- */
+  const T = S.timers;
+  T.scoop -= dt;
+  if (p.x < RIVER_X + 26 && (p.carryType === null || p.carryType === 'fish') && p.carry < S.capacity) {
+    if (T.scoop <= 0) {
+      T.scoop = S.level >= 1 ? 0.13 : 0.19;
+      p.carryType = 'fish'; p.carry++;
+      sfx.scoop();
+      burst(p.x, p.y + 8, '#bfe9ff', 6, 80);
+      const f = riverFish.reduce((best, f) =>
+        Math.hypot(f.x - p.x, f.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y) ? f : best, riverFish[0]);
+      flyCoin(f.x, f.y, p.x, p.y - 52 - p.carry * 6, 'fish');
+      f.x = 50 + Math.random() * 120; f.y = 60 + Math.random() * (WORLD.h - 120);
+      if (p.carry >= S.capacity) floater(p.x, p.y - 96, '満タン！', '#1d7fb8', 19);
+      updateHUD();
+    }
+  }
+
+  /* --- 加工台（増設した分だけ並行して加工できる） --- */
+  T.deposit -= dt; T.pickup -= dt;
+  const nearTable = nearestOf(activeTables().filter(t => !t.broken), p);
+  if (nearTable && dist(p, nearTable) < 108) {
+    if (p.carryType === 'fish' && p.carry > 0 && T.deposit <= 0) {
+      T.deposit = 0.11; p.carry--; nearTable.fish++;
+      if (p.carry === 0) p.carryType = null;
+      sfx.plop();
+      flyCoin(p.x, p.y - 50, nearTable.x - 34, nearTable.y - 18, 'fish');
+      updateHUD();
+    } else if (!S.autoSell && (p.carryType === null || p.carryType === 'fillet') &&
+               p.carry < S.capacity && T.pickup <= 0) {
+      // 自動販売ベルト解放後は切り身を手で回収できない（ベルト専用になる）
+      const src = nearestOf(activeTables().filter(t => !t.broken && t.fillets > 0), p);
+      if (src && dist(p, src) < 108) {
+        T.pickup = 0.11; src.fillets--; p.carryType = 'fillet'; p.carry++;
+        sfx.plop();
+        flyCoin(src.x + 38, src.y - 18, p.x, p.y - 52 - p.carry * 6, 'fillet');
+        updateHUD();
+      }
+    }
+  }
+  for (const t of activeTables()) {
+    t.processTimer -= dt;
+    if (!t.broken && t.fish > 0 && t.fillets < filletCap(t) && t.processTimer <= 0) {
+      t.processTimer = processInterval(t); t.fish--; t.fillets++;
+      if (dist(p, t) < 560) sfx.chop();
+      burst(t.x, t.y - 26, '#ffd9e2', 3, 55);
+    }
+  }
+
+  /* --- 配る（販売台ごとに列がある） --- */
+  T.serve -= dt;
+  if (p.carryType === 'fillet' && p.carry > 0 && T.serve <= 0) {
+    const c = nearestOf(activeCounters().filter(c => !c.broken && frontSurvivor(c.idx)), p);
+    if (c && dist(p, c) < 122) {
+      serveOne(p, frontSurvivor(c.idx));
+      T.serve = 0.3;
+    }
+  }
+
+  /* --- 自動販売ベルト：対になる加工台→販売台ごとに自動で売る --- */
+  if (S.autoSell) {
+    const rows = Math.min(S.tableCount, S.counterCount);
+    for (let i = 0; i < rows; i++) {
+      const t = S.tables[i], c = S.counters[i];
+      c.autoTimer -= dt;
+      if (!t.broken && !c.broken && t.fillets > 0 && c.autoTimer <= 0) {
+        const buyer = frontSurvivor(i);
+        if (buyer) {
+          c.autoTimer = S.level >= 5 ? 0.3 : 0.5;   // 工房解放後は高速化
+          t.fillets--;
+          serveOne(null, buyer, { x: t.x + 43, y: t.y - 24 });
+        }
+      }
+    }
+  }
+
+  /* --- お金の山を回収 --- */
+  if (S.pile > 0 && dist(p, PILE) < 76) {
+    const got = S.pile; S.pile = 0; S.money += got;
+    sfx.collect(got);
+    floater(p.x, p.y - 84, '+' + fmt(got), '#b57d00', 24);
+    burst(PILE.x, PILE.y - 16, '#ffd23e', 26, 170);
+    for (let i = 0; i < 7; i++) flyCoin(PILE.x, PILE.y - 14, p.x, p.y - 40, 'coin');
+    bumpWallet(); updateHUD();
+  }
+
+  /* --- 床パネル --- */
+  const next = UNLOCKS[S.level];
+  T.panel -= dt;
+  if (next && dist(p, next) < 66 && S.money > 0 && S.panelPaid < next.cost) {
+    const rate = next.cost / 2.0;                       // 約2秒で吸い込む
+    const pay = Math.min(S.money, rate * dt, next.cost - S.panelPaid);
+    S.money -= pay; S.panelPaid += pay;
+    if (T.panel <= 0) {
+      T.panel = 0.09; sfx.tick();
+      flyCoin(p.x, p.y - 34, next.x, next.y - 6, 'coin');
+    }
+    updateHUD();
+    if (S.panelPaid >= next.cost - 0.01) applyUnlock(S.level);
+  }
+
+  /* --- 自動販売ベルトの解放パネル（集落パネルとは別枠） ---
+     ロック中（残額を払い切れない間）は踏んでも課金されない */
+  T.autoPanel -= dt;
+  if (autoSellPayable() && dist(p, AUTO_SELL) < 70 && S.autoPaid < AUTO_SELL.cost) {
+    const rate = AUTO_SELL.cost / 1.6;                  // 約1.6秒で吸い込む
+    const pay = Math.min(S.money, rate * dt, AUTO_SELL.cost - S.autoPaid);
+    S.money -= pay; S.autoPaid += pay;
+    if (T.autoPanel <= 0) {
+      T.autoPanel = 0.09; sfx.tick();
+      flyCoin(p.x, p.y - 34, AUTO_SELL.x, AUTO_SELL.y - 6, 'coin');
+    }
+    updateHUD();
+    if (S.autoPaid >= AUTO_SELL.cost - 0.01) unlockAutoSell();
+  }
+
+  /* --- 増設・雇用パネル（南） --- */
+  T.expPanel -= dt;
+  // 買った直後は一度パネルから離れるまで次を買わない（連続購入でお金が溶けないように）
+  if (S.expCooldownId) {
+    const ce = EXPANSIONS.find(e => e.id === S.expCooldownId);
+    if (!ce || dist(p, ce) >= 84) S.expCooldownId = null;
+  }
+  for (const e of EXPANSIONS) {
+    if (S.expCooldownId === e.id) continue;
+    if (!expansionPayable(e) || dist(p, e) >= 72) continue;
+    const cost = expansionCost(e);
+    const pay = Math.min(S.money, (cost / 1.6) * dt, cost - (S.expPaid[e.id] || 0));
+    S.money -= pay; S.expPaid[e.id] = (S.expPaid[e.id] || 0) + pay;
+    if (T.expPanel <= 0) {
+      T.expPanel = 0.09; sfx.tick();
+      flyCoin(p.x, p.y - 34, e.x, e.y - 6, 'coin');
+    }
+    updateHUD();
+    if (S.expPaid[e.id] >= cost - 0.01) buyExpansion(e);
+    break;
+  }
+
+  /* --- 敵の襲撃・兵士・修理・施設の回復 --- */
+  updateWaves(dt);
+  updateEnemies(dt);
+  updateSoldiers(dt);
+  updatePlayerAttack(dt);
+  updateRepair(dt);
+  for (const f of activeTables().concat(activeCounters())) {
+    if (f.shake > 0) f.shake = Math.max(0, f.shake - dt * 3);
+    if (!f.broken && f.hp < f.maxHp && !S.enemies.some(en => en.target === f))
+      f.hp = Math.min(f.maxHp, f.hp + 1.4 * dt);
+  }
+
+  /* --- 生存者 --- */
+  for (const s of S.survivors) {
+    if (s.happy > 0) s.happy -= dt;
+    let tx, ty;
+    if (s.state === 'leave') { tx = WORLD.w + 60; ty = s.y - 30; }
+    else { const sp = slotPos(s.counterIdx, s.slot); tx = sp.x; ty = sp.y; }
+    const ddx = tx - s.x, ddy = ty - s.y, dd = Math.hypot(ddx, ddy);
+    if (s.state === 'leave') {
+      // 画面外へ帰るのでワールド境界のクランプを通さない
+      s.moving = true; s.dir = 1; s.bob += dt * 11;
+      s.x += (ddx / dd) * 215 * dt; s.y += (ddy / dd) * 215 * dt;
+    } else if (dd > 6) { moveActor(s, ddx, ddy, s.state === 'enter' ? 248 : 190, dt); }
+    else { s.moving = false; if (s.state === 'enter') s.state = 'queue'; }
+    if (s.state === 'queue') s.dir = -1;
+  }
+  S.survivors = S.survivors.filter(s => !(s.state === 'leave' && s.x > WORLD.w + 30));
+
+  /* --- お手伝い --- */
+  for (const h of S.helpers) updateHelper(h, dt);
+  updateCraftsmen(dt);
+
+  /* --- 川の魚 --- */
+  for (const f of riverFish) {
+    f.ph += dt * 3;
+    f.x += Math.cos(f.a) * f.sp * dt; f.y += Math.sin(f.a) * f.sp * dt;
+    if (f.x < 36 || f.x > RIVER_X - 26) f.a = Math.PI - f.a;
+    if (f.y < 46 || f.y > WORLD.h - 46) f.a = -f.a;
+    f.x = clamp(f.x, 30, RIVER_X - 18); f.y = clamp(f.y, 40, WORLD.h - 40);
+    if (Math.random() < dt * 0.25) f.a += (Math.random() - 0.5) * 1.6;
+  }
+
+  /* --- 演出 --- */
+  for (const pt of particles) {
+    pt.t += dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += (pt.grav || 0) * dt;
+  }
+  particles = particles.filter(pt => pt.t < pt.life);
+  for (const fl of floaters) { fl.t += dt; fl.y -= 42 * dt; }
+  floaters = floaters.filter(fl => fl.t < fl.life);
+  for (const fp of footprints) fp.t += dt;
+  footprints = footprints.filter(fp => fp.t < fp.life);
+  for (const fl of flyers) {
+    fl.t += dt / fl.dur;
+    const k = Math.min(fl.t, 1), e = 1 - Math.pow(1 - k, 2);
+    fl.x = fl.sx + (fl.tx - fl.sx) * e;
+    fl.y = fl.sy + (fl.ty - fl.sy) * e - Math.sin(k * Math.PI) * fl.arc;
+    if (fl.t >= 1 && fl.onArrive) { fl.onArrive(); fl.onArrive = null; }
+  }
+  flyers = flyers.filter(fl => fl.t < 1);
+  if (S.panelPop > 0) S.panelPop = Math.max(0, S.panelPop - dt * 1.4);
+  if (S.autoPop > 0) S.autoPop = Math.max(0, S.autoPop - dt * 1.4);
+  if (S.expPop > 0) S.expPop = Math.max(0, S.expPop - dt * 1.4);
+
+  /* --- カメラ --- */
+  const tx = clamp(p.x, VW / 2 - 60, WORLD.w - VW / 2 + 60);
+  const ty = clamp(p.y, VH / 2 - 60, WORLD.h - VH / 2 + 60);
+  S.cam.x += (clamp(tx, 200, WORLD.w - 200) - S.cam.x) * Math.min(1, dt * 5);
+  S.cam.y += (clamp(ty, 200, WORLD.h - 200) - S.cam.y) * Math.min(1, dt * 5);
+  if (VW >= WORLD.w) S.cam.x = WORLD.w / 2;
+  if (VH >= WORLD.h) S.cam.y = WORLD.h / 2;
+
+  updateObjective();
+}
+
+function serveOne(carrier, front, source) {
+  // carrier が null のときは自動販売ベルトからの販売（切り身は呼び出し側で減らす）
+  if (carrier) {
+    carrier.carry--;
+    if (carrier.carry === 0) carrier.carryType = null;
+  }
+  S.totalServed++;
+  const pay = S.price;
+  S.totalEarned += pay;
+  front.state = 'leave'; front.happy = 1.2;
+  // 列を詰める
+  for (const s of S.survivors) if (s.counterIdx === front.counterIdx && s.state !== 'leave' && s.slot > 0) s.slot--;
+  refillSurvivors(false);
+  sfx.coin();
+  const cpos = COUNTER_POS[front.counterIdx];
+  flyCoin(source ? source.x : cpos.x + 30, source ? source.y : cpos.y - 30,
+    front.x, front.y - 34, 'fillet');
+  floater(front.x, front.y - 78, 'ありがとう！', '#d84f6e', 15);
+  burst(front.x, front.y - 44, '#ffb3c2', 7, 80);
+  // お金は山へ飛んで積み上がる（リセット後は持ち越さない）
+  const stateAtServe = S;
+  setTimeout(() => {
+    if (S !== stateAtServe) return;
+    S.pile += pay;
+    flyCoin(front.x, front.y - 40, PILE.x + (Math.random() - 0.5) * 40, PILE.y - 12, 'bill',
+      () => { burst(PILE.x, PILE.y - 14, '#ffe27a', 4, 60); updateHUD(); });
+  }, 160);
+  updateHUD();
+}
+
+/* ---------- お手伝い・加工職人の賢い分担 ----------
+   ・行き先は「在庫・列の長さ・距離・すでに向かっている仲間の数」で選ぶので、
+     全員が同じ加工台・販売台に群がらない
+   ・魚が余って切り身がたまれば魚係が配膳を手伝い、切り身がなく魚もなければ
+     配膳係が魚すくいを手伝う（ボトルネックを見て仕事を替える）
+   ・立ち位置は仲間と分け合い、すれ違いでは避け合う
+   ・オオカミが近づいたら逃げ、施設が全部壊れたら修理を手伝う
+   ・加工職人は一番忙しい加工台に付き、暇になったら忙しい台へ移る */
+function showBubble(a, text) {
+  if (S.time < a.bubbleCd) return;
+  a.bubbleCd = S.time + 7; a.bubble = text; a.bubbleT = 1.7;
+}
+function queueAt(counterIdx) {
+  return S.survivors.filter(sv => sv.counterIdx === counterIdx && sv.state !== 'leave').length;
+}
+function queueTotal() { return S.survivors.filter(sv => sv.state !== 'leave').length; }
+function helpersOnJob(job, exclude) {
+  return S.helpers.filter(h => h !== exclude && h.job === job).length;
+}
+function headingToTable(idx, job, exclude) {
+  return S.helpers.filter(h => h !== exclude && h.job === job && h.tableIdx === idx &&
+    ['toRiver', 'scoop', 'toTable', 'deposit', 'pickup'].includes(h.state)).length;
+}
+function headingToCounter(idx, exclude) {
+  return S.helpers.filter(h => h !== exclude && h.counterIdx === idx &&
+    (h.state === 'toCounter' || h.state === 'serve')).length;
+}
+function beltReserve(t) {
+  // 自動販売ベルトが運ぶ分は残し、余りだけ手伝う（ベルトのない台は全部手伝う）
+  return (S.autoSell && t.idx < S.counterCount && !S.counters[t.idx].broken) ? 3 : 0;
+}
+function craftsmenAssigned(idx, exclude) {
+  return S.craftsmen.filter(c => c !== exclude && c.tableIdx === idx).length;
+}
+function craftsmenWorking(idx) {
+  return S.craftsmen.filter(c => c.tableIdx === idx && c.state === 'work').length;
+}
+function processInterval(t) {
+  const base = S.level >= 5 ? 0.28 : 0.46;
+  return base / (1 + 0.65 * craftsmenWorking(t.idx));
+}
+function filletCap(t) { return 40 + 15 * craftsmenAssigned(t.idx); }
+
+function fishTableScore(h, t) {
+  return t.fish + t.fillets * 0.7 + headingToTable(t.idx, 'fish', h) * 5
+    + dist(h, t) / 190 - craftsmenAssigned(t.idx) * 1.6
+    + (t.fillets >= filletCap(t) ? 12 : 0);
+}
+function chooseFishTable(h) {
+  const list = activeTables().filter(t => !t.broken);
+  if (!list.length) return null;
+  return list.reduce((a, b) => fishTableScore(h, a) <= fishTableScore(h, b) ? a : b);
+}
+function filletTableScore(h, t) {
+  const available = t.fillets - beltReserve(t) - headingToTable(t.idx, 'fillet', h) * 3;
+  return -available * 2 + dist(h, t) / 170 + headingToTable(t.idx, 'fillet', h) * 3.5;
+}
+function chooseFilletTable(h) {
+  const list = activeTables().filter(t => !t.broken && t.fillets > beltReserve(t));
+  if (!list.length) return null;
+  return list.reduce((a, b) => filletTableScore(h, a) <= filletTableScore(h, b) ? a : b);
+}
+function soonestFilletTable(h) {
+  // 切り身がまだないときは、魚が一番たまっていて先にできそうな台で待つ
+  const list = activeTables().filter(t => !t.broken);
+  if (!list.length) return null;
+  const score = t => -(t.fish * 1.5 + t.fillets) + dist(h, t) / 210
+    + headingToTable(t.idx, 'fillet', h) * 3;
+  return list.reduce((a, b) => score(a) <= score(b) ? a : b);
+}
+function counterScore(h, c) {
+  return -queueAt(c.idx) * 2.6 - (frontSurvivor(c.idx) ? 5 : 0)
+    + headingToCounter(c.idx, h) * 5 + dist(h, c) / 175;
+}
+function chooseCounter(h) {
+  const list = activeCounters().filter(c => !c.broken);
+  if (!list.length) return null;
+  return list.reduce((a, b) => counterScore(h, a) <= counterScore(h, b) ? a : b);
+}
+
+/* ボトルネックを見て今の仕事を決める（本職には少し肩入れし、頻繁な交代は避ける） */
+function decideJob(h) {
+  const fishStock = totalTableFish(), filletStock = totalTableFillets();
+  const fronts = activeCounters().filter(c => frontSurvivor(c.idx)).length;
+  let needFish = clamp((12 - fishStock) / 6, 0, 2) + (filletStock < 3 ? 0.7 : 0)
+    - Math.max(0, helpersOnJob('fish', h) - 3) * 0.16;
+  let needFillet = clamp((filletStock - 2) / 6, 0, 2)
+    + (fronts > 0 ? 0.5 : queueTotal() > 0 ? 0.25 : 0)
+    - (S.autoSell ? 0.75 : 0)
+    - Math.max(0, helpersOnJob('fillet', h) - 2) * 0.22;
+  if (filletStock === 0) needFillet -= 1.1;
+  if (fishStock >= 5 && filletStock < 3) needFillet += 0.75;   // もうすぐ切り身ができる
+  if (fishStock >= 16) needFish -= 1;
+  if (activeTables().every(t => t.broken)) needFish = -9;
+  if (activeCounters().every(c => c.broken)) needFillet = -9;
+  if (h.role === 'fish') needFish += 0.55; else needFillet += 0.55;
+  let want = needFillet > needFish ? 'fillet' : 'fish';
+  if (want !== h.job && S.time - h.jobSince < 5 && Math.abs(needFillet - needFish) < 1.5)
+    want = h.job;
+  if (want !== h.job) {
+    h.job = want; h.jobSince = S.time;
+    showBubble(h, want === 'fillet' ? '切り身を配るね！' : '魚をすくうね！');
+  }
+  return h.job;
+}
+function startFishJob(h) {
+  const t = chooseFishTable(h);
+  if (t) h.tableIdx = t.idx;
+  const rank = S.helpers.filter(o => o !== h && o.job === 'fish' &&
+    (o.state === 'toRiver' || o.state === 'scoop')).length;
+  h.riverY = clamp((t ? t.y : 470) + (rank - 1) * 44 + ((h.uid % 3) - 1) * 16,
+    118, WORLD.h - 118);
+  h.riverX = 304 + (h.uid % 3) * 13;   // 浅瀬の中だけ
+  const stock = totalTableFish();
+  h.carryGoal = stock <= 3 ? 7 : stock >= 14 ? 4 : 6;
+  if (helpersOnJob('fish', h) >= 5) h.carryGoal = Math.min(h.carryGoal, 5);
+  h.state = 'toRiver';
+}
+function startFilletJob(h) {
+  const t = chooseFilletTable(h) || soonestFilletTable(h);
+  if (t) h.tableIdx = t.idx;
+  h.carryGoal = clamp(queueTotal(), 4, 7);
+  if (S.autoSell) h.carryGoal = Math.min(h.carryGoal, 6);
+  h.state = 'toTable';
+}
+function startRepairIfNeeded(h) {
+  const broken = brokenFacilities();
+  if (!broken.length || h.carry > 0) return false;
+  if (S.helpers.filter(o => o !== h && o.state === 'repair').length >= 2) return false;
+  const allTablesBroken = activeTables().every(t => t.broken);
+  const allCountersBroken = activeCounters().every(c => c.broken);
+  if (!allTablesBroken && !allCountersBroken) return false;
+  // 切り身が残っていて売れるなら、配膳係は配る方を優先する
+  if (allTablesBroken && totalTableFillets() > 0 && !allCountersBroken && h.role === 'fillet')
+    return false;
+  h.repairTarget = nearestOf(broken, h);
+  h.state = 'repair';
+  showBubble(h, '修理を手伝うね！');
+  return true;
+}
+function resumeAfterEmpty(h) {
+  h.carryType = null;
+  if (startRepairIfNeeded(h)) return;
+  decideJob(h);
+  if (h.job === 'fish') startFishJob(h); else startFilletJob(h);
+}
+function assistRepair(a, f, dt, rate) {
+  if (repairRemaining(f) > 0) f.repairPaid += rate * dt;
+  else f.repairProgress += dt / 3;
+  if (Math.random() < dt * 7) burst(f.x + (Math.random() - 0.5) * 60, f.y - 24, '#ffe27a', 2, 60);
+  if (repairRemaining(f) <= 0.01 || f.repairProgress >= 1) finishRepair(f);
+}
+/* 加工台・販売台を回り込むための経路案内。
+   仕事を替えると台の反対側へ行くことがあるので、まっすぐ突っ込んで
+   引っかからないよう、角を経由して回り込む。 */
+function segHitsRect(ax, ay, bx, by, r) {
+  let t0 = 0, t1 = 1;
+  const dx = bx - ax, dy = by - ay;
+  const p = [-dx, dx, -dy, dy], q = [ax - r.x1, r.x2 - ax, ay - r.y1, r.y2 - ay];
+  for (let i = 0; i < 4; i++) {
+    if (p[i] === 0) { if (q[i] < 0) return false; }
+    else {
+      const t = q[i] / p[i];
+      if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+      else { if (t < t0) return false; if (t < t1) t1 = t; }
+    }
+  }
+  return true;
+}
+function navWaypoint(a, x, y) {
+  const boxes = activeTables().map(t => ({
+      nav: { x1: t.x - 86, x2: t.x + 86, y1: t.y - 50, y2: t.y + 50 },
+      hard: { x1: t.x - 71, x2: t.x + 71, y1: t.y - 35, y2: t.y + 35 } }))
+    .concat(activeCounters().map(c => ({
+      nav: { x1: c.x - 94, x2: c.x + 94, y1: c.y - 50, y2: c.y + 50 },
+      hard: { x1: c.x - 79, x2: c.x + 79, y1: c.y - 35, y2: c.y + 35 } })))
+    .sort((b1, b2) => Math.hypot(a.x - (b1.nav.x1 + b1.nav.x2) / 2, a.y - (b1.nav.y1 + b1.nav.y2) / 2)
+                     - Math.hypot(a.x - (b2.nav.x1 + b2.nav.x2) / 2, a.y - (b2.nav.y1 + b2.nav.y2) / 2));
+  const inside = (px, py, r) => px > r.x1 && px < r.x2 && py > r.y1 && py < r.y2;
+  for (const b of boxes) {
+    if (inside(a.x, a.y, b.hard)) continue;          // すでに際まで来ている
+    if (!segHitsRect(a.x, a.y, x, y, b.hard)) continue;
+    const corners = [
+      { x: b.nav.x1 - 8, y: b.nav.y1 - 8 }, { x: b.nav.x1 - 8, y: b.nav.y2 + 8 },
+      { x: b.nav.x2 + 8, y: b.nav.y1 - 8 }, { x: b.nav.x2 + 8, y: b.nav.y2 + 8 },
+    ].filter(cn => !boxes.some(o => inside(cn.x, cn.y, o.hard)) &&
+                   !segHitsRect(a.x, a.y, cn.x, cn.y,
+                     { x1: b.hard.x1 + 3, x2: b.hard.x2 - 3, y1: b.hard.y1 + 3, y2: b.hard.y2 - 3 }));
+    if (!corners.length) continue;
+    const inset = { x1: b.hard.x1 + 3, x2: b.hard.x2 - 3, y1: b.hard.y1 + 3, y2: b.hard.y2 - 3 };
+    // 目的地まで見通せる角を優先し、すでに着いた角は選び直さない
+    const clear = corners.filter(cn => !segHitsRect(cn.x, cn.y, x, y, inset));
+    let pool = clear.length ? clear : corners;
+    const fresh = pool.filter(cn => Math.hypot(a.x - cn.x, a.y - cn.y) > 26);
+    if (fresh.length) pool = fresh;
+    pool.sort((c1, c2) =>
+      Math.hypot(a.x - c1.x, a.y - c1.y) + Math.hypot(x - c1.x, y - c1.y) -
+      Math.hypot(a.x - c2.x, a.y - c2.y) - Math.hypot(x - c2.x, y - c2.y));
+    return pool[0];
+  }
+  return { x, y };
+}
+/* 仲間と避け合いながら歩く */
+function goSmart(a, x, y, speed, dt, arrive) {
+  if (Math.hypot(x - a.x, y - a.y) < (arrive || 16)) { a.moving = false; a.navX = undefined; return true; }
+  let tx = x, ty = y;
+  if (a.navX !== undefined && a.navForX === x && a.navForY === y &&
+      Math.hypot(a.navX - a.x, a.navY - a.y) > 15) {
+    tx = a.navX; ty = a.navY;
+  } else {
+    const nav = navWaypoint(a, x, y);
+    tx = nav.x; ty = nav.y;
+    if (tx !== x || ty !== y) { a.navX = tx; a.navY = ty; a.navForX = x; a.navForY = y; }
+    else a.navX = undefined;
+  }
+  let dx = tx - a.x, dy = ty - a.y;
+  for (const o of S.helpers.concat(S.craftsmen, S.soldiers)) {
+    if (o === a) continue;
+    if (!a.role && !o.role) continue;   // 職人同士は作業位置が近いので押し合わない
+    const ox = a.x - o.x, oy = a.y - o.y, od = Math.hypot(ox, oy);
+    if (od > 0.01 && od < 38) { dx += ox / od * (38 - od) * 2.2; dy += oy / od * (38 - od) * 2.2; }
+  }
+  const pd = dist(a, S.player);
+  if (pd > 0.01 && pd < 34) {
+    dx += (a.x - S.player.x) / pd * (34 - pd) * 1.6;
+    dy += (a.y - S.player.y) / pd * (34 - pd) * 1.6;
+  }
+  moveActor(a, dx, dy, speed, dt);
+  collide(a);
+  return false;
+}
+function stationSlot(rank, side) {
+  const west = [[-104, 26], [-116, -8], [-104, 60], [-132, 26], [-116, 92], [-132, -34]];
+  const east = west.map(([x, y]) => [-x, y]);
+  const list = side === 'east' ? east : west;
+  return list[rank % list.length];
+}
+function rankAtTable(h, job) {
+  return S.helpers.filter(o => o.job === job && o.tableIdx === h.tableIdx && o.uid < h.uid &&
+    ['toTable', 'deposit', 'pickup'].includes(o.state)).length;
+}
+function rankAtCounter(h) {
+  return S.helpers.filter(o => o.counterIdx === h.counterIdx && o.uid < h.uid &&
+    (o.state === 'toCounter' || o.state === 'serve')).length;
+}
+
+function updateHelper(h, dt) {
+  h.timer -= dt; h.think -= dt;
+  if (h.bubbleT > 0) h.bubbleT -= dt;
+  const speed = (h.carry > 0 ? 208 : 226) + (h.uid % 3) * 4;
+
+  /* オオカミが近づいたら逃げる */
+  const enemy = nearestOf(S.enemies, h);
+  if (enemy && dist(h, enemy) < 132 && h.state !== 'flee') {
+    h.state = 'flee';
+    h.safeX = 452 + (h.uid % 3) * 26;
+    h.safeY = clamp(h.y + (h.y < enemy.y ? -150 : 150) + (h.uid % 4) * 22, 130, WORLD.h - 130);
+    showBubble(h, 'オオカミだ！');
+  }
+  if (h.state === 'flee') {
+    const arrived = goSmart(h, h.safeX, h.safeY, 252, dt, 20);
+    if ((!enemy || dist(h, enemy) > 230) && (arrived || !enemy)) {
+      if (h.carryType === 'fish') { const t = chooseFishTable(h); if (t) h.tableIdx = t.idx; h.state = 'toTable'; }
+      else if (h.carryType === 'fillet') { const c = chooseCounter(h); if (c) h.counterIdx = c.idx; h.state = 'toCounter'; }
+      else resumeAfterEmpty(h);
+    }
+    return;
+  }
+
+  /* 修理の手伝い */
+  if (h.state === 'repair') {
+    const f = h.repairTarget;
+    if (!f || !f.broken) { resumeAfterEmpty(h); return; }
+    if (h.think <= 0) {
+      h.think = 1;
+      if (h.role === 'fillet' && totalTableFillets() >= 6 &&
+          activeTables().every(t => t.broken) && activeCounters().some(c => !c.broken)) {
+        resumeAfterEmpty(h); return;
+      }
+    }
+    const rank = S.helpers.filter(o => o.state === 'repair' && o.uid < h.uid).length;
+    if (goSmart(h, f.x + (rank % 2 ? 94 : -94), f.y + 46, speed, dt, 18)) {
+      h.moving = false; h.dir = f.x > h.x ? 1 : -1;
+      assistRepair(h, f, dt, 6);
+    }
+    return;
+  }
+
+  if (h.job === 'fish') {
+    if (h.state === 'toRiver') {
+      if (goSmart(h, h.riverX, h.riverY, speed, dt, 14)) { h.state = 'scoop'; h.timer = 0; }
+    } else if (h.state === 'scoop') {
+      h.moving = false; h.dir = -1;
+      if (h.timer <= 0) {
+        h.timer = 0.26; h.carryType = 'fish'; h.carry++;
+        burst(h.x - 16, h.y + 8, '#bfe9ff', 4, 70);
+        flyCoin(h.x - 34, h.y + 4, h.x, h.y - 50 - h.carry * 6, 'fish');
+        const urgentFillet = totalTableFillets() >= 12 && !S.autoSell;
+        if (h.carry >= h.carryGoal || (urgentFillet && h.carry >= 3)) {
+          const t = chooseFishTable(h);
+          if (t) { h.tableIdx = t.idx; h.state = 'toTable'; }
+          else h.state = 'wait';
+        }
+      }
+    } else if (h.state === 'wait') {
+      if (goSmart(h, 500 + (h.uid % 3) * 38, 606 + (h.uid % 4) * 36, speed, dt, 18)) h.moving = false;
+      if (h.think <= 0) { h.think = 0.9; resumeAfterEmpty(h); }
+    } else if (h.state === 'toTable') {
+      const t = S.tables[h.tableIdx];
+      if (t.broken) {
+        const nt = chooseFishTable(h);
+        if (nt) h.tableIdx = nt.idx; else { h.state = 'wait'; return; }
+      } else if (h.think <= 0) {
+        h.think = 0.8;
+        const nt = chooseFishTable(h);
+        if (nt && nt.idx !== t.idx && fishTableScore(h, nt) < fishTableScore(h, t) - 2.5)
+          h.tableIdx = nt.idx;
+      }
+      const tt = S.tables[h.tableIdx];
+      const [ox, oy] = stationSlot(rankAtTable(h, 'fish'), 'west');
+      if (goSmart(h, tt.x + ox, tt.y + oy, speed, dt, 15)) { h.state = 'deposit'; h.timer = 0; }
+    } else if (h.state === 'deposit') {
+      h.moving = false;
+      const t = S.tables[h.tableIdx];
+      if (t.broken && h.carry > 0) { h.state = 'toTable'; return; }
+      h.dir = 1;
+      if (h.timer <= 0 && h.carry > 0) {
+        h.timer = 0.11; h.carry--; t.fish++;
+        flyCoin(h.x, h.y - 46, t.x - 34, t.y - 18, 'fish');
+        if (h.carry === 0) resumeAfterEmpty(h);
+      } else if (h.carry === 0) resumeAfterEmpty(h);
+    } else resumeAfterEmpty(h);
+    return;
+  }
+
+  /* 配膳の仕事 */
+  if (h.state === 'toTable') {
+    const t = S.tables[h.tableIdx];
+    if (t.broken || (t.fillets <= beltReserve(t) && h.carry === 0)) {
+      const nt = chooseFilletTable(h);
+      if (nt && nt.idx !== t.idx) h.tableIdx = nt.idx;
+      else if (t.broken) {
+        const st = soonestFilletTable(h);
+        if (st) h.tableIdx = st.idx;
+        else { h.state = 'wait'; return; }
+      }
+    } else if (h.think <= 0) {
+      h.think = 0.8;
+      const nt = chooseFilletTable(h);
+      if (nt && nt.idx !== t.idx && filletTableScore(h, nt) < filletTableScore(h, t) - 3)
+        h.tableIdx = nt.idx;
+    }
+    const tt = S.tables[h.tableIdx];
+    const [ox, oy] = stationSlot(rankAtTable(h, 'fillet'), 'east');
+    if (goSmart(h, tt.x + ox, tt.y + oy, speed, dt, 15)) { h.state = 'pickup'; h.timer = 0; }
+  } else if (h.state === 'pickup') {
+    h.moving = false; h.dir = -1;
+    const t = S.tables[h.tableIdx];
+    if (h.carry >= h.carryGoal) {
+      const c = chooseCounter(h); if (c) h.counterIdx = c.idx;
+      h.state = 'toCounter'; return;
+    }
+    if (h.timer <= 0) {
+      h.timer = 0.14;
+      if (!t.broken && t.fillets > beltReserve(t)) {
+        t.fillets--; h.carryType = 'fillet'; h.carry++;
+        flyCoin(t.x + 38, t.y - 18, h.x, h.y - 46, 'fillet');
+      } else if (h.carry > 0) {
+        const c = chooseCounter(h); if (c) h.counterIdx = c.idx;
+        h.state = 'toCounter';
+      } else if (h.think <= 0) {
+        h.think = 0.9;
+        const nt = chooseFilletTable(h);
+        if (nt && nt.idx !== t.idx) { h.tableIdx = nt.idx; h.state = 'toTable'; }
+        else if (totalTableFillets() === 0 && totalTableFish() <= 3) resumeAfterEmpty(h);
+        else if (t.broken) resumeAfterEmpty(h);
+      }
+    }
+  } else if (h.state === 'toCounter') {
+    const c = S.counters[h.counterIdx];
+    if (c.broken) {
+      const nc = chooseCounter(h);
+      if (nc) h.counterIdx = nc.idx; else { h.moving = false; return; }
+    } else if (h.think <= 0) {
+      h.think = 0.8;
+      const nc = chooseCounter(h);
+      if (nc && nc.idx !== c.idx && counterScore(h, nc) < counterScore(h, c) - 3)
+        h.counterIdx = nc.idx;
+    }
+    const cc = S.counters[h.counterIdx];
+    const [ox, oy] = stationSlot(rankAtCounter(h), 'west');
+    if (goSmart(h, cc.x + ox - 8, cc.y + oy - 6, speed + 8, dt, 15)) { h.state = 'serve'; h.timer = 0; }
+  } else if (h.state === 'serve') {
+    h.moving = false; h.dir = 1;
+    const c = S.counters[h.counterIdx];
+    const front = frontSurvivor(h.counterIdx);
+    if (h.carry === 0) { resumeAfterEmpty(h); return; }
+    if (c.broken) { h.state = 'toCounter'; return; }
+    if (front && h.timer <= 0) { h.timer = 0.4; serveOne(h, front); }
+    else if (!front && h.think <= 0) {
+      h.think = 0.8;
+      const nc = chooseCounter(h);
+      if (nc && nc.idx !== c.idx && frontSurvivor(nc.idx)) {
+        h.counterIdx = nc.idx; h.state = 'toCounter';
+      }
+    }
+  } else if (h.state === 'wait') {
+    if (goSmart(h, 500 + (h.uid % 3) * 38, 606 + (h.uid % 4) * 36, speed, dt, 18)) h.moving = false;
+    if (h.think <= 0) { h.think = 0.9; resumeAfterEmpty(h); }
+  } else resumeAfterEmpty(h);
+}
+
+/* ---------- 加工職人 ---------- */
+function assignCraftsman(c) {
+  const list = activeTables();
+  const score = t => craftsmenAssigned(t.idx, c) * 9 - t.fish * 0.7
+    + dist(c, t) / 260 - (t.broken ? 5 : 0);
+  const best = list.reduce((a, b) => score(a) <= score(b) ? a : b);
+  c.tableIdx = best.idx;
+  c.slot = craftsmenAssigned(best.idx, c);
+}
+function rebalanceCraftsmen() {
+  for (const t of activeTables()) {
+    if (craftsmenAssigned(t.idx) > 0) continue;
+    const donor = S.craftsmen.find(c => craftsmenAssigned(c.tableIdx) >= 2);
+    if (!donor) return;
+    donor.tableIdx = t.idx; donor.slot = 0; donor.state = 'toTable';
+    showBubble(donor, '新しい台へ行くね！');
+  }
+}
+function updateCraftsmen(dt) {
+  for (const c of S.craftsmen) {
+    c.timer -= dt; c.think -= dt;
+    if (c.bubbleT > 0) c.bubbleT -= dt;
+    const t = S.tables[c.tableIdx];
+    const enemy = nearestOf(S.enemies, c);
+    if (enemy && dist(c, enemy) < 128 && c.state !== 'flee') {
+      c.state = 'flee'; c.fleeUntil = S.time + 2;
+      c.safeX = 470 + (c.uid % 3) * 28;
+      c.safeY = clamp(t.y + (c.uid % 2 ? 110 : -110), 130, WORLD.h - 130);
+      showBubble(c, 'オオカミだ！');
+    }
+    if (c.state === 'flee') {
+      if (enemy && dist(c, enemy) < 170) c.fleeUntil = S.time + 1.2;
+      goSmart(c, c.safeX, c.safeY, 248, dt, 20);
+      if (S.time >= c.fleeUntil && (!enemy || dist(c, enemy) > 215)) c.state = 'toTable';
+      continue;
+    }
+    /* 暇な台から忙しい台へ移る */
+    if (c.think <= 0) {
+      c.think = 1.7;
+      if (!t.broken && t.fish <= 1) {
+        const target = activeTables().filter(o => o.idx !== t.idx && !o.broken && o.fish >= 7 &&
+          (craftsmenAssigned(o.idx) < craftsmenAssigned(t.idx) || o.fish - t.fish >= 12))
+          .sort((a, b) => b.fish - a.fish)[0];
+        if (target) {
+          c.tableIdx = target.idx;
+          c.slot = craftsmenAssigned(target.idx, c);
+          c.state = 'toTable';
+          showBubble(c, '忙しい台へ行くね！');
+          continue;
+        }
+      }
+    }
+    const tt = S.tables[c.tableIdx];
+    if (tt.broken) {
+      const rank = S.craftsmen.filter(o => o.tableIdx === tt.idx && o.uid < c.uid).length;
+      if (goSmart(c, tt.x + (rank % 2 ? 94 : -94), tt.y + 46, 224, dt, 18)) {
+        c.state = 'repair'; c.moving = false; c.dir = tt.x > c.x ? 1 : -1;
+        assistRepair(c, tt, dt, 9);
+      } else c.state = 'toRepair';
+    } else {
+      const offsets = [-55, -33, -11, 11, 33, 55];
+      const wx = tt.x + offsets[c.slot % offsets.length];
+      const wy = tt.y - 36 - (c.slot % 2) * 9;
+      if (Math.hypot(wx - c.x, wy - c.y) < 17) {
+        c.state = 'work'; c.moving = false; c.dir = 1;
+        c.x += (wx - c.x) * Math.min(1, dt * 6);
+        c.y += (wy - c.y) * Math.min(1, dt * 6);
+      } else if (goSmart(c, wx, wy, 224, dt, 14)) {
+        c.state = 'work'; c.moving = false; c.dir = 1;
+      } else c.state = 'toTable';
+    }
+  }
+}
+
+/* ---------- 増設・雇用の実行 ---------- */
+function buyExpansion(e) {
+  S.expPaid[e.id] = 0; S.expPop = 1; S.lastExpId = e.id; S.expCooldownId = e.id;
+  burst(e.x, e.y - 26, '#ffd23e', 36, 190);
+  ring(e.x, e.y, '#58b368');
+  sfx.unlock();
+  if (e.id === 'fish') {
+    S.helpers.push(makeHelper('fish', e.x, e.y - 46));
+    showToast('お手伝いさんが増えた！', '魚のお手伝いは ' + helperCount('fish') + '人。混み具合を見て加工台を分け合い、切り身がたまったら配膳も手伝うよ', 3200);
+  } else if (e.id === 'fillet') {
+    S.helpers.push(makeHelper('fillet', e.x, e.y - 46));
+    showToast('配膳のお手伝いが増えた！', '配膳係は ' + helperCount('fillet') + '人。列の長さを見て販売台を分け合い、切り身がない時は魚すくいも手伝うよ', 3200);
+  } else if (e.id === 'table') {
+    S.tableCount++;
+    const t = S.tables[S.tableCount - 1];
+    t.hp = t.maxHp; t.broken = false;
+    burst(t.x, t.y - 30, '#7fd0f5', 44, 210); ring(t.x, t.y, '#3aa3d8');
+    rebalanceCraftsmen();
+    showToast('加工台が ' + S.tableCount + '台になった！', '並行して加工できるよ。職人も忙しい台へ移ってくれるよ', 3200);
+  } else if (e.id === 'counter') {
+    S.counterCount++;
+    const c = S.counters[S.counterCount - 1];
+    c.hp = c.maxHp; c.broken = false;
+    refillSurvivors(false);
+    burst(c.x, c.y - 30, '#ffb3c2', 44, 210); ring(c.x, c.y, '#d84f6e');
+    showToast('販売台が ' + S.counterCount + '台になった！', '列が増えて、もっとたくさん売れるよ', 3200);
+  } else if (e.id === 'craftsman') {
+    const c = makeCraftsman(e.x, e.y - 46);
+    S.craftsmen.push(c); assignCraftsman(c);
+    showToast('加工職人が増えた！', '職人は ' + S.craftsmen.length + '人。一番忙しい加工台に付いて加工を速くし、壊れたら修理もしてくれるよ', 3400);
+  } else if (e.id === 'soldier') {
+    S.soldiers.push(makeSoldier(e.x, e.y - 46));
+    showToast('兵士を雇った！', '兵士 ' + S.soldiers.length + '人が施設を守ってくれるよ', 3000);
+  }
+  updateHUD();
+}
+
+/* ---------- 敵の襲撃と防衛 ---------- */
+/* 襲来の激しさ：経過時間と集落の発展（解放・増設・雇用）で上がる。
+   最初は間隔が長く1匹くらい、育つほど間隔が短く匹数が増える。
+   間隔も匹数も毎回ランダムに振れる。 */
+function threatLevel() {
+  const dev = S.level * 1.15 + (S.tableCount - 1) * 0.9 + (S.counterCount - 1) * 0.9
+    + S.helpers.length * 0.32 + S.craftsmen.length * 0.28
+    + S.soldiers.length * 0.45 + (S.autoSell ? 0.7 : 0);
+  return S.waveNum * 0.55 + dev + S.time / 260;
+}
+function nextWaveInterval() {
+  const th = threatLevel();
+  const center = clamp(118 - th * 5.2, 34, 118);
+  const spread = 0.28 + Math.min(0.12, th * 0.01);
+  return Math.round(center * (1 - spread + Math.random() * spread * 2));
+}
+function nextWaveCount() {
+  // waveNum は加算済みで呼ぶ。初回は最大2匹、回を重ねるごとに上限が増える
+  const expected = 0.8 + threatLevel() * 0.18;
+  const n = Math.round(expected + (Math.random() * 1.7 - 0.75));
+  return clamp(n, 1, Math.min(7, 1 + S.waveNum));
+}
+function updateWaves(dt) {
+  S.waveTimer -= dt;
+  if (S.waveTimer <= 8 && !S.waveWarned && S.enemies.length === 0) {
+    S.waveWarned = true;
+    sfx.horn();
+    showToast('オオカミの気配がする…', S.soldiers.length > 0
+      ? '何匹来るかは分からないけど、兵士たちが身構えているよ'
+      : '何匹来るか分からないよ。南のパネルで兵士を雇うと守ってもらえるよ', 3000);
+  }
+  if (S.waveTimer <= 0) {
+    if (S.enemies.length > 0) {   // 今の群れを追い払うまでは次は来ない
+      S.waveTimer = 10 + Math.random() * 8;
+      return;
+    }
+    S.waveNum++;
+    const count = nextWaveCount();
+    S.waveWarned = false;
+    S.waveTimer = nextWaveInterval();
+    for (let i = 0; i < count; i++) S.enemies.push(makeEnemy(S.waveNum, i));
+    sfx.horn();
+    showToast('オオカミが ' + count + '匹 来た！',
+      S.waveNum >= 3 ? '集落が育つほど、頻繁にたくさん来るようになるよ' : '施設を壊されないように守ろう', 3000);
+    updateHUD();
+  }
+}
+function damageFacility(f, dmg) {
+  if (f.broken) return;
+  f.hp -= dmg; f.shake = 1;
+  burst(f.x + (Math.random() - 0.5) * 70, f.y - 16, '#c9a86a', 5, 90);
+  if (f.hp <= 0) {
+    f.hp = 0; f.broken = true; f.repairPaid = 0; f.repairProgress = 0;
+    sfx.broken();
+    burst(f.x, f.y - 24, '#9db8c6', 34, 180);
+    showToast((f.kind === 'table' ? '加工台' : '販売台') + 'が壊れた！',
+      'そばに立つと修理できるよ', 3400);
+    updateHUD();
+  }
+}
+function damageEnemy(en, dmg, fromX, fromY) {
+  en.hp -= dmg; en.flash = 0.18;
+  const dx = en.x - fromX, dy = en.y - fromY, d = Math.hypot(dx, dy) || 1;
+  en.kx += (dx / d) * 150; en.ky += (dy / d) * 150;
+  burst(en.x, en.y - 18, '#ffd9e2', 6, 100);
+  sfx.hit();
+  if (en.hp <= 0 && !en.dead) {
+    en.dead = true;
+    const reward = 30 + S.waveNum * 10;
+    burst(en.x, en.y - 16, '#8fe08a', 26, 170);
+    floater(en.x, en.y - 62, '追い払った！ +' + fmt(reward), '#2e7d4f', 17);
+    const stateAtKill = S;
+    setTimeout(() => {
+      if (S !== stateAtKill) return;
+      S.pile += reward;
+      flyCoin(en.x, en.y - 30, PILE.x, PILE.y - 12, 'bill', () => updateHUD());
+    }, 140);
+  }
+}
+function updateEnemies(dt) {
+  for (const en of S.enemies) {
+    en.timer -= dt;
+    if (en.flash > 0) en.flash -= dt;
+    en.x += en.kx * dt; en.y += en.ky * dt;
+    en.x = clamp(en.x, RIVER_MIN_X, WORLD.w - 56);   // 吹き飛んでも深い川には入らない
+    en.y = clamp(en.y, 76, WORLD.h - 52);
+    en.kx *= Math.pow(0.001, dt); en.ky *= Math.pow(0.001, dt);
+    const soldier = nearestOf(S.soldiers.filter(sd => sd.state !== 'retreat'), en);
+    if (soldier && dist(en, soldier) < 60) {
+      en.moving = false; en.dir = soldier.x > en.x ? 1 : -1;
+      if (en.timer <= 0) {
+        en.timer = 0.9;
+        soldier.hp -= 5 + S.waveNum * 0.8;
+        burst(soldier.x, soldier.y - 30, '#ffb3c2', 5, 80);
+        sfx.hit();
+        if (soldier.hp <= 0) {
+          soldier.hp = 1; soldier.state = 'retreat';
+          floater(soldier.x, soldier.y - 78, 'いったん退くよ…', '#4a6e8a', 15);
+        }
+      }
+      continue;
+    }
+    const targets = activeTables().concat(activeCounters()).filter(f => !f.broken);
+    en.target = nearestOf(targets, en);
+    if (!en.target) { // 壊すものがなくなったら帰る
+      moveActor(en, 1, -0.2, en.speed, dt);
+      if (en.x > WORLD.w - 70) en.dead = true;
+      continue;
+    }
+    const d = dist(en, en.target);
+    if (d > 82) moveActor(en, en.target.x - en.x, en.target.y - en.y, en.speed, dt);
+    else {
+      en.moving = false; en.dir = en.target.x > en.x ? 1 : -1;
+      if (en.timer <= 0) {
+        en.timer = 0.85;
+        damageFacility(en.target, 5 + S.waveNum * 1.1);
+        sfx.hit();
+      }
+    }
+  }
+  const before = S.enemies.length;
+  S.enemies = S.enemies.filter(en => !en.dead);
+  if (S.enemies.length !== before) updateHUD();
+}
+const SOLDIER_POSTS = [
+  { x: 788, y: 372 }, { x: 788, y: 568 }, { x: 788, y: 118 },
+  { x: 788, y: 300 }, { x: 788, y: 640 }, { x: 788, y: 828 },
+];
+function updateSoldiers(dt) {
+  for (const sd of S.soldiers) {
+    sd.timer -= dt;
+    if (sd.state === 'retreat') {
+      const dx = 462 + (sd.postIdx % 3) * 30 - sd.x, dy = 596 + Math.floor(sd.postIdx / 3) * 74 - sd.y;
+      if (Math.hypot(dx, dy) > 20) moveActor(sd, dx, dy, 215, dt);
+      else {
+        sd.moving = false;
+        sd.hp += 16 * dt;
+        if (sd.hp >= sd.maxHp) { sd.hp = sd.maxHp; sd.state = 'patrol'; }
+      }
+      continue;
+    }
+    if (S.enemies.length === 0) sd.hp = Math.min(sd.maxHp, sd.hp + 3 * dt);
+    // 全員で同じ1匹を追わず、仲間が向かっていない敵を優先する
+    let en = null, bestScore = Infinity;
+    for (const cand of S.enemies) {
+      const others = S.soldiers.filter(o => o !== sd && dist(o, cand) < 78).length;
+      const score = dist(sd, cand) + others * 72;
+      if (score < bestScore) { bestScore = score; en = cand; }
+    }
+    if (en) {
+      const d = dist(sd, en);
+      if (d > 46) { moveActor(sd, en.x - sd.x, en.y - sd.y, 198, dt); collide(sd); }
+      else {
+        sd.moving = false; sd.dir = en.x > sd.x ? 1 : -1;
+        if (sd.timer <= 0) { sd.timer = 0.6; damageEnemy(en, 14, sd.x, sd.y); }
+      }
+    } else {
+      const post = SOLDIER_POSTS[sd.postIdx % SOLDIER_POSTS.length];
+      const tx = post.x + Math.sin(S.time * 0.7 + sd.postIdx * 2.1) * 26;
+      const ty = post.y + Math.cos(S.time * 0.55 + sd.postIdx * 1.7) * 16;
+      if (Math.hypot(tx - sd.x, ty - sd.y) > 14) { moveActor(sd, tx - sd.x, ty - sd.y, 120, dt); collide(sd); }
+      else sd.moving = false;
+    }
+  }
+}
+function updatePlayerAttack(dt) {
+  const T = S.timers;
+  T.playerAttack -= dt;
+  if (!S.enemies.length || T.playerAttack > 0) return;
+  const en = nearestOf(S.enemies, S.player);
+  if (en && dist(S.player, en) < 68) {
+    T.playerAttack = 0.55;
+    S.player.dir = en.x > S.player.x ? 1 : -1;
+    ring(en.x, en.y - 10, '#3aa3d8');
+    damageEnemy(en, 10, S.player.x, S.player.y);
+  }
+}
+function updateRepair(dt) {
+  const T = S.timers;
+  T.repairHint -= dt;
+  const broken = brokenFacilities();
+  if (!broken.length) return;
+  const f = nearestOf(broken, S.player);
+  if (!f || dist(S.player, f) >= 96) return;
+  const remain = repairRemaining(f);
+  if (remain <= 0) {
+    f.repairProgress += dt / 2.5;
+    if (Math.random() < dt * 6) burst(f.x, f.y - 24, '#ffe27a', 2, 60);
+    if (f.repairProgress >= 1) finishRepair(f);
+    return;
+  }
+  if (S.money > 0) {
+    const pay = Math.min(S.money, Math.max(remain / 1.6, 30) * dt, remain);
+    S.money -= pay; f.repairPaid += pay;
+    if (Math.random() < dt * 8) {
+      sfx.tick();
+      flyCoin(S.player.x, S.player.y - 34, f.x, f.y - 20, 'coin');
+    }
+    updateHUD();
+    if (repairRemaining(f) <= 0.01) finishRepair(f);
+  } else if (T.repairHint <= 0) {
+    T.repairHint = 1.6;
+    floater(f.x, f.y - 96, S.pile > 0 ? 'お金の山を回収して修理代にしよう' : '修理には ' + fmt(remain) + ' 必要だよ',
+      '#a62b4f', 15);
+  }
+}
+function finishRepair(f) {
+  f.broken = false; f.hp = f.maxHp; f.repairPaid = 0; f.repairProgress = 0;
+  sfx.repair();
+  burst(f.x, f.y - 28, '#8fe08a', 36, 190);
+  ring(f.x, f.y, '#58b368');
+  floater(f.x, f.y - 92, '修理完了！', '#2e7d4f', 19);
+  updateHUD();
+}
+
+/* ============================================================
+   描画
+   ============================================================ */
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function ellipse(x, y, rx, ry, color) {
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = color; ctx.fill();
+}
+function drawFishShape(x, y, s, dir, color) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(dir * s, s);
+  ctx.fillStyle = color || '#7fc4e8';
+  ctx.beginPath(); ctx.ellipse(0, 0, 15, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(-22, -7); ctx.lineTo(-22, 7); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  ctx.beginPath(); ctx.ellipse(2, 2.5, 10, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#23404f';
+  ctx.beginPath(); ctx.arc(8.5, -1.5, 1.9, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function drawFilletShape(x, y, s, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot || 0); ctx.scale(s, s);
+  ctx.fillStyle = '#ff9fb4'; rr(-14, -6, 28, 12, 6); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.4;
+  for (const ox of [-7, 0, 7]) { ctx.beginPath(); ctx.moveTo(ox - 2, -4.5); ctx.lineTo(ox + 2, 4.5); ctx.stroke(); }
+  ctx.restore();
+}
+function drawStack(a) {
+  if (!a.carry || a.carry <= 0) return;
+  const n = Math.min(a.carry, 20);
+  for (let i = 0; i < n; i++) {
+    const wob = Math.sin(S.time * 6 + i * 0.85) * (1 + i * 0.16) * (a.moving ? 1 : 0.35);
+    const x = a.x + wob + (i % 2 ? 3.5 : -3.5);
+    const y = a.y - 56 - i * 6.4;
+    if (a.carryType === 'fish') drawFishShape(x, y, 0.92, i % 2 ? -1 : 1);
+    else drawFilletShape(x, y, 0.95, (i % 2 ? 1 : -1) * 0.1 + wob * 0.012);
+  }
+  // 個数バッジ
+  const by = a.y - 66 - n * 6.4;
+  ctx.font = '800 13px "M PLUS Rounded 1c",sans-serif';
+  const label = '×' + a.carry, w = ctx.measureText(label).width + 14;
+  ctx.fillStyle = 'rgba(35,72,94,.88)'; rr(a.x - w / 2, by - 11, w, 21, 10); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, a.x, by + 0.5);
+}
+function drawPerson(a, opt) {
+  opt = opt || {};
+  const bobY = a.moving ? Math.abs(Math.sin(a.bob)) * -3.4 : Math.sin(S.time * 2 + a.bob) * 0.8;
+  const happyBounce = a.happy > 0 ? Math.abs(Math.sin(S.time * 14)) * -6 : 0;
+  const y = a.y + bobY + happyBounce;
+  ellipse(a.x, a.y + 21, 17, 5.5, 'rgba(90,140,175,.28)');
+  // 脚
+  ctx.fillStyle = '#4a5a6a';
+  const step = a.moving ? Math.sin(a.bob) * 6 : 0;
+  rr(a.x - 10 + step * 0.6, y + 8, 8, 13, 3.5); ctx.fill();
+  rr(a.x + 2 - step * 0.6, y + 8, 8, 13, 3.5); ctx.fill();
+  // コート
+  ctx.fillStyle = opt.coat || a.coat || '#3aa3d8';
+  ctx.beginPath();
+  ctx.moveTo(a.x - 15, y + 13); ctx.quadraticCurveTo(a.x - 17, y - 16, a.x - 9, y - 22);
+  ctx.lineTo(a.x + 9, y - 22); ctx.quadraticCurveTo(a.x + 17, y - 16, a.x + 15, y + 13);
+  ctx.quadraticCurveTo(a.x, y + 18, a.x - 15, y + 13); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  rr(a.x - 15, y + 9, 30, 5, 2.5); ctx.fill();               // 裾のファー
+  if (opt.craftsman) {                                        // エプロン
+    ctx.fillStyle = 'rgba(255,255,255,.94)';
+    rr(a.x - 9, y - 18, 18, 25, 5); ctx.fill();
+    ctx.strokeStyle = 'rgba(122,111,208,.7)'; ctx.lineWidth = 2;
+    rr(a.x - 5, y - 2, 10, 7, 2); ctx.stroke();
+  }
+  // 腕（運んでいる時は上向き）
+  ctx.strokeStyle = opt.coat || a.coat || '#3aa3d8'; ctx.lineWidth = 7.5; ctx.lineCap = 'round';
+  const armY = a.carry > 0 ? y - 34 : y + 2 + (a.moving ? Math.sin(a.bob) * 4 : 0);
+  ctx.beginPath(); ctx.moveTo(a.x - 12, y - 14); ctx.lineTo(a.x - 19, armY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(a.x + 12, y - 14); ctx.lineTo(a.x + 19, armY); ctx.stroke();
+  // マフラー
+  ctx.fillStyle = opt.scarf || '#ffd23e';
+  rr(a.x - 11, y - 27, 22, 8, 4); ctx.fill();
+  rr(a.x + 5, y - 21, 7, 13, 3); ctx.fill();
+  // 顔
+  ctx.fillStyle = '#ffe3c9';
+  ctx.beginPath(); ctx.arc(a.x, y - 37, 13.5, 0, Math.PI * 2); ctx.fill();
+  // 帽子
+  ctx.fillStyle = opt.hat || '#e0655a';
+  ctx.beginPath(); ctx.arc(a.x, y - 41, 13.5, Math.PI, 0); ctx.fill();
+  rr(a.x - 15, y - 44, 30, 6.5, 3.2); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(a.x, y - 55, 4.6, 0, Math.PI * 2); ctx.fill();
+  if (opt.craftsman) {                                        // はちまき
+    ctx.fillStyle = '#ffd23e';
+    rr(a.x - 14, y - 47, 28, 7, 3.5); ctx.fill();
+    rr(a.x + 11, y - 45, 5, 11, 2.5); ctx.fill();
+  }
+  // 目・ほっぺ・口
+  const look = (a.dir || 1) * 2.2;
+  ctx.fillStyle = '#2c3e4a';
+  if (a.happy > 0) {
+    ctx.strokeStyle = '#2c3e4a'; ctx.lineWidth = 2;
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath(); ctx.arc(a.x + sgn * 5 + look, y - 35, 2.6, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+    }
+  } else {
+    ctx.beginPath(); ctx.arc(a.x - 5 + look, y - 36, 1.9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(a.x + 5 + look, y - 36, 1.9, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,150,160,.65)';
+  ctx.beginPath(); ctx.ellipse(a.x - 9, y - 31, 3.4, 2.1, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(a.x + 9, y - 31, 3.4, 2.1, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#b0614d'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(a.x + look, y - 31.5, 3.2, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+  if (opt.craftsman) {  // 包丁（トントンと動く）
+    const chopY = y - 16 - Math.abs(Math.sin(S.time * 9 + a.bob)) * 10;
+    ctx.save(); ctx.translate(a.x + 21, chopY); ctx.rotate(-0.45);
+    ctx.fillStyle = '#cfd8de'; rr(-3, -15, 7, 17, 2); ctx.fill();
+    ctx.fillStyle = '#5a3d28'; rr(-2, 2, 5, 9, 2); ctx.fill();
+    ctx.restore();
+  }
+  if (opt.bowl) {  // 生存者のお椀
+    ctx.fillStyle = '#8a5a3b';
+    ctx.beginPath(); ctx.arc(a.x - 20, y - 6, 8, 0, Math.PI); ctx.fill();
+    ellipse(a.x - 20, y - 6, 8, 2.6, '#c98a5a');
+  }
+  if (opt.soldier) {  // 兵士の兜・盾・槍
+    ctx.fillStyle = '#8fa8ba';
+    ctx.beginPath(); ctx.arc(a.x, y - 43, 14.5, Math.PI, 0); ctx.fill();
+    rr(a.x - 15.5, y - 45, 31, 5, 2.5); ctx.fill();
+    ctx.fillStyle = '#d84f6e';
+    ctx.beginPath(); ctx.arc(a.x, y - 58, 4.2, 0, Math.PI * 2); ctx.fill();
+    const sx = a.x + (a.dir || 1) * 20;
+    ctx.strokeStyle = '#7a5230'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(sx, y + 14); ctx.lineTo(sx + (a.dir || 1) * 6, y - 52); ctx.stroke();
+    ctx.fillStyle = '#cfd8de';
+    ctx.beginPath();
+    ctx.moveTo(sx + (a.dir || 1) * 6, y - 66);
+    ctx.lineTo(sx + (a.dir || 1) * 11, y - 50);
+    ctx.lineTo(sx + (a.dir || 1) * 1, y - 50);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#4a6e8a';
+    ctx.beginPath(); ctx.ellipse(a.x - (a.dir || 1) * 19, y - 8, 10, 14, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#cfd8de'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.ellipse(a.x - (a.dir || 1) * 19, y - 8, 10, 14, 0, 0, Math.PI * 2); ctx.stroke();
+    if (a.hp < a.maxHp) drawHpBar(a.x, y - 74, 40, a.hp / a.maxHp, '#58b368');
+  }
+  drawStack(a);
+}
+function drawHpBar(x, y, w, frac, color) {
+  ctx.fillStyle = 'rgba(35,72,94,.75)'; rr(x - w / 2, y, w, 8, 4); ctx.fill();
+  ctx.fillStyle = color; rr(x - w / 2 + 1.5, y + 1.5, Math.max(0, (w - 3) * clamp(frac, 0, 1)), 5, 2.5); ctx.fill();
+}
+function drawFacilityStatus(st) {
+  const { x, y } = st;
+  if (st.broken) {
+    ctx.fillStyle = 'rgba(60,70,80,.38)'; rr(x - 76, y - 118, 152, 140, 16); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,50,60,.8)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - 52, y - 96); ctx.lineTo(x - 26, y - 58); ctx.lineTo(x - 44, y - 24);
+    ctx.moveTo(x + 48, y - 102); ctx.lineTo(x + 24, y - 62); ctx.lineTo(x + 42, y - 28);
+    ctx.stroke();
+    if (Math.random() < 0.3)
+      particles.push({ x: x + (Math.random() - 0.5) * 60, y: y - 40, vx: 6, vy: -34,
+        life: 1.2, t: 0, color: 'rgba(120,135,150,.8)', r: 5, grav: -24 });
+    const remain = repairRemaining(st);
+    const label = remain > 0 ? '🔧 修理 ' + fmt(remain) : '🔧 修理中…';
+    ctx.font = '800 15px "M PLUS Rounded 1c",sans-serif';
+    const w = ctx.measureText(label).width + 24;
+    const bounce = Math.sin(S.time * 4) * 3;
+    ctx.fillStyle = '#fff3c4'; rr(x - w / 2, y - 148 + bounce, w, 27, 13); ctx.fill();
+    ctx.strokeStyle = '#f2a81d'; ctx.lineWidth = 2.5; rr(x - w / 2, y - 148 + bounce, w, 27, 13); ctx.stroke();
+    ctx.fillStyle = '#7a5200'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y - 134 + bounce);
+    if (st.repairProgress > 0) drawHpBar(x, y - 112, 84, st.repairProgress, '#f2a81d');
+    else if (st.repairPaid > 0) drawHpBar(x, y - 112, 84, st.repairPaid / repairBaseCost(st), '#f2a81d');
+  } else if (st.hp < st.maxHp - 0.5) {
+    drawHpBar(x, y - 132, 84, st.hp / st.maxHp, st.hp > 40 ? '#58b368' : '#e0655a');
+  }
+}
+function drawGhostStation(st) {
+  // まだ建っていない増設予定地
+  const { x, y } = st;
+  ctx.save();
+  ctx.setLineDash([8, 7]);
+  ctx.strokeStyle = 'rgba(90,140,175,.55)'; ctx.lineWidth = 3;
+  rr(x - 68, y - 34, 136, 72, 14); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(90,140,175,.75)';
+  ctx.font = '800 13px "M PLUS Rounded 1c",sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(st.kind === 'table' ? '加工台の予定地' : '販売台の予定地', x, y);
+  ctx.font = '700 11px "M PLUS Rounded 1c",sans-serif';
+  ctx.fillText('南のパネルで増設', x, y + 19);
+  ctx.restore();
+}
+function drawWolf(en) {
+  const bobY = en.moving ? Math.abs(Math.sin(en.bob)) * -2.6 : 0;
+  const y = en.y + bobY, dir = en.dir || -1;
+  ellipse(en.x, en.y + 17, 26, 7, 'rgba(90,140,175,.3)');
+  ctx.save(); ctx.translate(en.x, y); ctx.scale(dir, 1);
+  const body = en.flash > 0 ? '#e8b4c0' : '#6e7f8f';
+  const dark = en.flash > 0 ? '#d98a9c' : '#52616f';
+  // 脚
+  ctx.strokeStyle = dark; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  const step = en.moving ? Math.sin(en.bob) * 8 : 0;
+  for (const [lx, ph] of [[-16, 0], [-9, Math.PI], [13, Math.PI], [20, 0]]) {
+    ctx.beginPath(); ctx.moveTo(lx, 4);
+    ctx.lineTo(lx + Math.sin(en.bob + ph) * (en.moving ? 6 : 0), 17); ctx.stroke();
+  }
+  // しっぽ
+  ctx.strokeStyle = dark; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(-24, -6);
+  ctx.quadraticCurveTo(-38, -14 + Math.sin(S.time * 7 + en.bob) * 3, -42, -2); ctx.stroke();
+  // 胴体
+  ctx.fillStyle = body;
+  ctx.beginPath(); ctx.ellipse(0, -6, 27, 14, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  ctx.beginPath(); ctx.ellipse(1, 1, 19, 7, 0, 0, Math.PI * 2); ctx.fill();
+  // 頭
+  ctx.fillStyle = body;
+  ctx.beginPath(); ctx.arc(27, -16, 13, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(18, -26); ctx.lineTo(21, -38); ctx.lineTo(27, -27); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(29, -27); ctx.lineTo(35, -37); ctx.lineTo(37, -25); ctx.closePath(); ctx.fill();
+  // 鼻先
+  ctx.fillStyle = '#dfe9f0';
+  ctx.beginPath(); ctx.ellipse(39, -11, 9, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2c3e4a';
+  ctx.beginPath(); ctx.arc(46, -13, 3, 0, Math.PI * 2); ctx.fill();
+  // 牙と目
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.moveTo(38, -7); ctx.lineTo(41, -7); ctx.lineTo(39.5, -1); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#d83a3a';
+  ctx.beginPath(); ctx.arc(30, -19, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  if (en.hp < en.maxHp) drawHpBar(en.x, en.y - 58, 46, en.hp / en.maxHp, '#e0655a');
+}
+function drawExpansionPanels() {
+  // 見出し
+  signBoard(500, 940, '増設・雇用パネル');
+  for (const e of EXPANSIONS) {
+    const n = expansionCount(e), maxed = n >= e.max, locked = S.level < e.gate;
+    const affordable = expansionPayable(e);
+    const pop = (S.lastExpId === e.id) ? 1 + S.expPop * 0.14 : 1;
+    const pulse = affordable ? 1 + Math.sin(S.time * 4.5) * 0.04 : 1;
+    ctx.save(); ctx.translate(e.x, e.y); ctx.scale(pop * pulse, pop * pulse);
+    ellipse(0, 14, 66, 18, 'rgba(90,140,175,.3)');
+    if (affordable) {
+      ctx.strokeStyle = 'rgba(88,179,104,' + (0.55 + Math.sin(S.time * 4.5) * 0.3) + ')';
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.ellipse(0, 8, 74, 22, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.fillStyle = maxed ? '#d9f2e3' : affordable ? '#e6f7df' : locked ? '#e6ebef' : '#fff3d9';
+    rr(-66, -34, 132, 56, 15); ctx.fill();
+    const paid = S.expPaid[e.id] || 0;
+    if (paid > 0 && !maxed) {
+      const k = clamp(paid / expansionCost(e), 0, 1);
+      ctx.save(); rr(-66, -34, 132, 56, 15); ctx.clip();
+      ctx.fillStyle = '#8fe08a'; ctx.fillRect(-66, 22 - 56 * k, 132, 56 * k);
+      ctx.restore();
+    }
+    ctx.strokeStyle = maxed ? '#58b368' : affordable ? '#58b368' : locked ? '#a9bcc8' : '#f2a81d';
+    ctx.lineWidth = 3.5; rr(-66, -34, 132, 56, 15); ctx.stroke();
+    // アイコン丸
+    ctx.fillStyle = e.id === 'soldier' ? '#4a6e8a' : e.id === 'table' ? '#3aa3d8'
+      : e.id === 'craftsman' ? '#7a6fd0' : e.id === 'counter' ? '#d84f6e'
+      : e.id === 'fish' ? '#2f8fc4' : '#ff8fab';
+    ctx.beginPath(); ctx.arc(-46, -14, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '800 14px "M PLUS Rounded 1c",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(e.icon, -46, -13.5);
+    ctx.fillStyle = locked ? '#7d9cae' : '#35637d';
+    ctx.font = '800 13.5px "M PLUS Rounded 1c",sans-serif';
+    ctx.fillText(e.name, 12, -16);
+    ctx.font = '800 12px "M PLUS Rounded 1c",sans-serif';
+    ctx.fillStyle = locked ? '#93aebc' : '#7a5200';
+    const sub = maxed ? 'MAX（' + n + '）'
+      : locked ? '🔒 ' + e.gateText
+      : fmt(expansionCost(e) - paid) + '（現在 ' + n + '）';
+    ctx.fillText(sub, 4, 5);
+    ctx.restore();
+  }
+}
+function drawPine(x, y, s) {
+  ellipse(x, y + 4, 20 * s, 6 * s, 'rgba(90,140,175,.22)');
+  ctx.fillStyle = '#7a5230'; rr(x - 3.5 * s, y - 14 * s, 7 * s, 16 * s, 2); ctx.fill();
+  const greens = ['#2e7d5b', '#35936a', '#3fa878'];
+  for (let i = 0; i < 3; i++) {
+    const w = (30 - i * 7) * s, top = y - (26 + i * 20) * s;
+    ctx.fillStyle = greens[i];
+    ctx.beginPath(); ctx.moveTo(x - w, top + 24 * s); ctx.lineTo(x, top); ctx.lineTo(x + w, top + 24 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.beginPath(); ctx.moveTo(x - w * 0.45, top + 11 * s); ctx.lineTo(x, top); ctx.lineTo(x + w * 0.45, top + 11 * s);
+    ctx.closePath(); ctx.fill();
+  }
+}
+function drawTent(x, y, s, color) {
+  ellipse(x, y + 6, 46 * s, 10 * s, 'rgba(90,140,175,.25)');
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(x - 48 * s, y + 4); ctx.lineTo(x, y - 56 * s); ctx.lineTo(x + 48 * s, y + 4);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  ctx.beginPath(); ctx.moveTo(x - 22 * s, y - 30 * s); ctx.lineTo(x, y - 56 * s); ctx.lineTo(x + 22 * s, y - 30 * s);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#5a3d28';
+  ctx.beginPath(); ctx.moveTo(x - 13 * s, y + 4); ctx.lineTo(x, y - 26 * s); ctx.lineTo(x + 13 * s, y + 4);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffd98a';
+  ctx.beginPath(); ctx.arc(x, y - 58 * s, 3.4 * s, 0, Math.PI * 2); ctx.fill();
+}
+function signBoard(x, y, text) {
+  ctx.font = '800 13.5px "M PLUS Rounded 1c",sans-serif';
+  const w = ctx.measureText(text).width + 22;
+  ctx.fillStyle = '#8a5a3b'; rr(x - 3, y, 6, 20, 2); ctx.fill();
+  ctx.fillStyle = '#fff6e3'; rr(x - w / 2, y - 24, w, 26, 8); ctx.fill();
+  ctx.strokeStyle = '#c98a5a'; ctx.lineWidth = 2.5; rr(x - w / 2, y - 24, w, 26, 8); ctx.stroke();
+  ctx.fillStyle = '#7a4a22'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y - 10.5);
+}
+
+function drawGround() {
+  // 雪原
+  const g = ctx.createLinearGradient(0, 0, 0, WORLD.h);
+  g.addColorStop(0, '#f4fafd'); g.addColorStop(1, '#e2f0f8');
+  ctx.fillStyle = g; ctx.fillRect(-80, -80, WORLD.w + 160, WORLD.h + 160);
+  // 雪のまだら
+  ctx.fillStyle = 'rgba(190,220,240,.35)';
+  for (let i = 0; i < 46; i++) {
+    const x = 400 + seeded(i + 500) * 1180, y = seeded(i + 600) * WORLD.h;
+    ctx.beginPath(); ctx.ellipse(x, y, 40 + seeded(i) * 80, 13 + seeded(i + 9) * 16, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // 踏み固めた道
+  ctx.strokeStyle = 'rgba(205,225,240,.9)'; ctx.lineCap = 'round';
+  ctx.lineWidth = 74;
+  ctx.beginPath(); ctx.moveTo(330, 500); ctx.quadraticCurveTo(650, 560, 925, 545);
+  ctx.quadraticCurveTo(1150, 535, 1330, 500); ctx.stroke();
+  ctx.lineWidth = 56;
+  ctx.beginPath(); ctx.moveTo(810, 560); ctx.quadraticCurveTo(800, 730, 810, 880); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(1050, 480); ctx.quadraticCurveTo(1180, 420, 1265, 330); ctx.stroke();
+
+  /* 川 */
+  const rg = ctx.createLinearGradient(0, 0, RIVER_X, 0);
+  rg.addColorStop(0, '#2b8fc4'); rg.addColorStop(0.75, '#4db3dd'); rg.addColorStop(1, '#8fd4ee');
+  ctx.fillStyle = rg;
+  ctx.beginPath();
+  ctx.moveTo(-80, -80); ctx.lineTo(RIVER_X - 40, -80);
+  for (let y = -80; y <= WORLD.h + 80; y += 60)
+    ctx.lineTo(RIVER_X + Math.sin(y * 0.012) * 26, y);
+  ctx.lineTo(-80, WORLD.h + 80); ctx.closePath(); ctx.fill();
+  // 深い奥側は濃く、浅瀬は明るく
+  ctx.fillStyle = 'rgba(16,78,132,.42)';
+  ctx.fillRect(-80, -80, RIVER_MIN_X + 80, WORLD.h + 160);
+  const shallow = ctx.createLinearGradient(RIVER_MIN_X, 0, RIVER_X + 34, 0);
+  shallow.addColorStop(0, 'rgba(214,246,255,.55)');
+  shallow.addColorStop(1, 'rgba(214,246,255,.06)');
+  ctx.fillStyle = shallow;
+  ctx.fillRect(RIVER_MIN_X, -80, RIVER_X + 34 - RIVER_MIN_X, WORLD.h + 160);
+  // 境界のロープと浮き（ここから先は深い）
+  ctx.strokeStyle = 'rgba(122,82,48,.9)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(RIVER_MIN_X, -80); ctx.lineTo(RIVER_MIN_X, WORLD.h + 80); ctx.stroke();
+  for (let y = 36; y < WORLD.h + 40; y += 92) {
+    const bobY = Math.sin(S.time * 2.4 + y * 0.05) * 3;
+    ellipse(RIVER_MIN_X, y + bobY + 5, 11, 4, 'rgba(18,84,120,.35)');
+    ctx.fillStyle = '#e0655a';
+    ctx.beginPath(); ctx.arc(RIVER_MIN_X, y + bobY, 9.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; rr(RIVER_MIN_X - 9.5, y + bobY - 2.6, 19, 5.2, 2.6); ctx.fill();
+  }
+  // 流れの線
+  ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 3;
+  for (let i = 0; i < 14; i++) {
+    const x = 40 + seeded(i + 700) * 280;
+    const y = ((seeded(i + 800) * WORLD.h + S.time * 42) % (WORLD.h + 80)) - 40;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 9, y + 22, x, y + 46); ctx.stroke();
+  }
+  // 氷の浮島
+  for (let i = 0; i < 9; i++) {
+    const x = 46 + seeded(i + 900) * 176, y = 70 + seeded(i + 1000) * (WORLD.h - 140);
+    ellipse(x, y, 30 + seeded(i) * 26, 11 + seeded(i + 3) * 7, 'rgba(240,250,255,.92)');
+    ellipse(x - 6, y - 3, 18, 6, 'rgba(255,255,255,.95)');
+  }
+  // 川の魚（影＋姿）
+  for (const f of riverFish) {
+    const wig = Math.sin(f.ph) * 0.22;
+    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a + wig);
+    ctx.fillStyle = 'rgba(18,84,120,.55)';
+    ctx.beginPath(); ctx.ellipse(0, 0, 17 * f.s, 7 * f.s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-15 * f.s, 0); ctx.lineTo(-24 * f.s, -7 * f.s); ctx.lineTo(-24 * f.s, 7 * f.s);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // 桟橋
+  ctx.fillStyle = '#a97a4e';
+  for (let i = 0; i < 6; i++) { rr(288 + i * 4, 436 + i * 24, 118, 19, 4); ctx.fill(); }
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  for (let i = 0; i < 6; i++) { rr(288 + i * 4, 436 + i * 24, 118, 6, 3); ctx.fill(); }
+  signBoard(430, 408, '魚すくい場');
+  signBoard(352, 652, 'ここから奥は深いよ');
+  // 足跡
+  for (const fp of footprints) {
+    ctx.fillStyle = 'rgba(150,190,220,' + (0.5 * (1 - fp.t / fp.life)) + ')';
+    ctx.beginPath(); ctx.ellipse(fp.x, fp.y, 5, 3, 0.4, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawTable(st) {
+  const { x, y } = st;
+  ctx.save();
+  if (st.shake > 0) ctx.translate(Math.sin(S.time * 42) * 3 * st.shake, 0);
+  ellipse(x, y + 34, 78, 15, 'rgba(90,140,175,.3)');
+  ctx.fillStyle = '#8a5a3b';
+  rr(x - 58, y + 8, 10, 28, 3); ctx.fill(); rr(x + 48, y + 8, 10, 28, 3); ctx.fill();
+  ctx.fillStyle = '#c98a5a'; rr(x - 68, y - 14, 136, 30, 8); ctx.fill();
+  ctx.fillStyle = '#e8b07d'; rr(x - 68, y - 14, 136, 11, 6); ctx.fill();
+  // 屋根（のぼり）
+  ctx.fillStyle = '#7a5230';
+  rr(x - 64, y - 92, 6, 80, 3); ctx.fill(); rr(x + 58, y - 92, 6, 80, 3); ctx.fill();
+  ctx.fillStyle = '#3aa3d8';
+  ctx.beginPath(); ctx.moveTo(x - 78, y - 86); ctx.lineTo(x, y - 116); ctx.lineTo(x + 78, y - 86);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.92)';
+  ctx.beginPath(); ctx.moveTo(x - 40, y - 100); ctx.lineTo(x, y - 116); ctx.lineTo(x + 40, y - 100);
+  ctx.closePath(); ctx.fill();
+  // 入力カゴの魚の山
+  const nf = Math.min(st.fish, 14);
+  for (let i = 0; i < nf; i++)
+    drawFishShape(x - 36 + (i % 3) * 7 - 7, y - 20 - Math.floor(i / 3) * 7, 0.9, i % 2 ? -1 : 1);
+  if (st.fish > 0) {
+    ctx.font = '800 12.5px "M PLUS Rounded 1c",sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#1d5f86'; ctx.fillText('魚 ×' + st.fish, x - 36, y + 30);
+  }
+  // まな板と包丁
+  ctx.fillStyle = '#f3e2c2'; rr(x - 14, y - 22, 30, 16, 4); ctx.fill();
+  if (st.fish > 0) {
+    const chop = Math.abs(Math.sin(S.time * 9)) * 9;
+    drawFishShape(x + 1, y - 17, 0.72, 1);
+    ctx.save(); ctx.translate(x + 10, y - 26 - chop); ctx.rotate(-0.5);
+    ctx.fillStyle = '#cfd8de'; rr(-3, -16, 7, 18, 2); ctx.fill();
+    ctx.fillStyle = '#5a3d28'; rr(-2, 2, 5, 9, 2); ctx.fill();
+    ctx.restore();
+  }
+  // 出力トレイの切り身の山
+  ctx.fillStyle = '#9db8c6'; rr(x + 22, y - 16, 42, 12, 5); ctx.fill();
+  const nl = Math.min(st.fillets, 16);
+  for (let i = 0; i < nl; i++)
+    drawFilletShape(x + 43 + (i % 2 ? 4 : -4), y - 20 - Math.floor(i / 2) * 5.4, 0.9, (i % 2 ? 1 : -1) * 0.08);
+  if (st.fillets > 0) {
+    ctx.font = '800 12.5px "M PLUS Rounded 1c",sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#c2436b'; ctx.fillText('切り身 ×' + st.fillets, x + 43, y + 30);
+  }
+  const nc = craftsmenAssigned(st.idx);
+  signBoard(x, y + 58, nc > 0 ? '加工台・職人×' + nc : '加工台');
+  drawFacilityStatus(st);
+  ctx.restore();
+}
+function drawCounter(st) {
+  const { x, y } = st;
+  ctx.save();
+  if (st.shake > 0) ctx.translate(Math.sin(S.time * 42 + 2) * 3 * st.shake, 0);
+  const ext = S.level >= 3;
+  ellipse(x, y + 36, ext ? 104 : 82, 15, 'rgba(90,140,175,.3)');
+  ctx.fillStyle = '#8a5a3b';
+  rr(x - 62, y + 10, 10, 28, 3); ctx.fill(); rr(x + 52, y + 10, 10, 28, 3); ctx.fill();
+  ctx.fillStyle = '#b06a44'; rr(x - 74, y - 12, 148, 32, 8); ctx.fill();
+  ctx.fillStyle = '#e8b07d'; rr(x - 74, y - 12, 148, 11, 6); ctx.fill();
+  // 暖簾
+  ctx.fillStyle = '#7a5230';
+  rr(x - 70, y - 96, 6, 86, 3); ctx.fill(); rr(x + 64, y - 96, 6, 86, 3); ctx.fill();
+  ctx.fillStyle = '#d84f6e'; rr(x - 82, y - 104, 164, 30, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.92)';
+  for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(x - 52 + i * 26, y - 74, 10, 0, Math.PI); ctx.fill(); }
+  ctx.fillStyle = '#fff'; ctx.font = '800 17px "M PLUS Rounded 1c",sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('切り身 ' + fmt(S.price), x, y - 88);
+  // 湯気の鍋
+  ellipse(x - 34, y - 16, 17, 6, '#5a6e7d');
+  ctx.fillStyle = '#37474f'; rr(x - 51, y - 16, 34, 14, 5); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const ph = S.time * 2.2 + i * 2.1;
+    ctx.beginPath();
+    ctx.moveTo(x - 44 + i * 10, y - 24);
+    ctx.quadraticCurveTo(x - 44 + i * 10 + Math.sin(ph) * 5, y - 36, x - 44 + i * 10 + Math.sin(ph + 1) * 6, y - 48);
+    ctx.stroke();
+  }
+  drawFilletShape(x + 30, y - 20, 1, 0.06);
+  drawFilletShape(x + 34, y - 26, 1, -0.05);
+  if (ext) { // 拡張部分：提灯と旗
+    for (const sgn of [-1, 1]) {
+      const lx = x + sgn * 92, sway = Math.sin(S.time * 2 + sgn) * 3;
+      ctx.strokeStyle = '#7a5230'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(lx, y - 96); ctx.lineTo(lx + sway, y - 78); ctx.stroke();
+      ellipse(lx + sway, y - 66, 11, 13, '#ffb03a');
+      ellipse(lx + sway, y - 66, 6, 13, '#ffd98a');
+    }
+  }
+  signBoard(x, y + 60, '販売台');
+  drawFacilityStatus(st);
+  ctx.restore();
+}
+function drawPile() {
+  const { x, y } = PILE;
+  ellipse(x, y + 16, 52, 13, 'rgba(90,140,175,.3)');
+  ctx.fillStyle = '#c9a86a'; rr(x - 46, y + 2, 92, 15, 6); ctx.fill();   // 台座
+  if (S.pile <= 0) {
+    ctx.font = '800 12px "M PLUS Rounded 1c",sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(122,82,0,.55)'; ctx.fillText('お金の山', x, y - 8);
+    return;
+  }
+  const layers = clamp(Math.round(Math.log10(S.pile + 1) * 7), 2, 26);
+  for (let i = 0; i < layers; i++) {
+    const wob = Math.sin(i * 2.3) * 5;
+    const yy = y - i * 4.6;
+    ctx.fillStyle = i % 2 ? '#7fc97f' : '#5cb85c';
+    rr(x - 30 + wob, yy - 9, 60, 10, 3); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    rr(x - 30 + wob, yy - 9, 60, 3.4, 2); ctx.fill();
+    ctx.fillStyle = '#2e7d32';
+    ctx.beginPath(); ctx.arc(x + wob, yy - 4, 3.6, 0, Math.PI * 2); ctx.fill();
+  }
+  // 金貨の山
+  for (let i = 0; i < 8; i++) {
+    const cx = x - 44 + seeded(i + 40) * 22, cy = y + 4 - seeded(i + 50) * 10;
+    ctx.fillStyle = '#ffd23e'; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#c98a06'; ctx.lineWidth = 1.6; ctx.stroke();
+  }
+  const bounce = Math.sin(S.time * 4) * 3;
+  ctx.font = '800 16px "M PLUS Rounded 1c",sans-serif';
+  const label = fmt(S.pile), w = ctx.measureText(label).width + 20;
+  ctx.fillStyle = '#fff3c4'; rr(x - w / 2, y - layers * 4.6 - 38 + bounce, w, 25, 12); ctx.fill();
+  ctx.strokeStyle = '#f2b63c'; ctx.lineWidth = 2.5;
+  rr(x - w / 2, y - layers * 4.6 - 38 + bounce, w, 25, 12); ctx.stroke();
+  ctx.fillStyle = '#7a5200'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, x, y - layers * 4.6 - 25 + bounce);
+}
+function drawPanel(u, i) {
+  const done = i < S.level, isNext = i === S.level;
+  if (done) return; // 施設に置き換わる
+  const { x, y } = u;
+  const pulse = isNext ? 1 + Math.sin(S.time * 4.5) * 0.045 : 1;
+  ctx.save(); ctx.translate(x, y); ctx.scale(pulse, pulse);
+  ellipse(0, 10, 58, 17, 'rgba(90,140,175,.3)');
+  if (isNext) {
+    ctx.strokeStyle = 'rgba(255,210,62,' + (0.55 + Math.sin(S.time * 4.5) * 0.3) + ')';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.ellipse(0, 6, 66, 21, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.fillStyle = isNext ? '#ffe9a8' : '#cfdde6';
+  rr(-54, -26, 108, 42, 13); ctx.fill();
+  // 支払い進捗
+  if (isNext && S.panelPaid > 0) {
+    const k = clamp(S.panelPaid / u.cost, 0, 1);
+    ctx.save(); rr(-54, -26, 108, 42, 13); ctx.clip();
+    ctx.fillStyle = '#8fe08a'; ctx.fillRect(-54, 16 - 42 * k, 108, 42 * k);
+    ctx.restore();
+  }
+  ctx.strokeStyle = isNext ? '#f2a81d' : '#9db8c6'; ctx.lineWidth = 3.5;
+  rr(-54, -26, 108, 42, 13); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (isNext) {
+    ctx.fillStyle = '#7a5200'; ctx.font = '800 21px "M PLUS Rounded 1c",sans-serif';
+    ctx.fillText(fmt(u.cost - S.panelPaid), 0, -6);
+    ctx.font = '800 12px "M PLUS Rounded 1c",sans-serif'; ctx.fillStyle = '#9a6d14';
+    ctx.fillText(u.name, 0, 9);
+  } else {
+    ctx.fillStyle = '#7d9cae'; ctx.font = '800 17px "M PLUS Rounded 1c",sans-serif';
+    ctx.fillText(fmt(u.cost), 0, -7);
+    ctx.font = '800 11.5px "M PLUS Rounded 1c",sans-serif';
+    ctx.fillText('🔒 ' + u.name, 0, 9);
+  }
+  ctx.restore();
+  if (isNext && S.money + S.pile < u.cost && S.panelPaid === 0) {
+    // あと少しの表示は目標バナー側に任せる
+  }
+}
+function drawFacility(i) {
+  if (i >= S.level) return;
+  const u = UNLOCKS[i];
+  const pop = (i === S.level - 1) ? 1 + S.panelPop * 0.25 : 1;
+  ctx.save(); ctx.translate(u.x, u.y); ctx.scale(pop, pop); ctx.translate(-u.x, -u.y);
+  if (i === 0) {           // 網小屋
+    drawTent(u.x, u.y + 16, 0.92, '#4fb8b0');
+    ctx.strokeStyle = '#8a5a3b'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(u.x + 52, u.y + 16); ctx.lineTo(u.x + 76, u.y - 52); ctx.stroke();
+    ctx.strokeStyle = '#e8f4fa'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(u.x + 84, u.y - 62, 17, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(232,244,250,.7)'; ctx.lineWidth = 1.4;
+    for (let k = -1; k <= 1; k++) {
+      ctx.beginPath(); ctx.moveTo(u.x + 84 + k * 10, u.y - 78); ctx.lineTo(u.x + 84 + k * 10, u.y - 46); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(u.x + 68, u.y - 62 + k * 10); ctx.lineTo(u.x + 100, u.y - 62 + k * 10); ctx.stroke();
+    }
+    signBoard(u.x, u.y + 44, '大きな網小屋');
+  } else if (i === 1) {    // お手伝いテント
+    drawTent(u.x, u.y + 18, 1.0, '#3aa3d8');
+    signBoard(u.x, u.y + 46, 'お手伝いさんのテント');
+  } else if (i === 2) {    // カウンター拡張（旗と看板）
+    ctx.strokeStyle = '#7a5230'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(u.x - 70, u.y + 26); ctx.lineTo(u.x - 70, u.y - 58); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(u.x + 70, u.y + 26); ctx.lineTo(u.x + 70, u.y - 58); ctx.stroke();
+    for (let k = 0; k < 7; k++) {
+      const fx = u.x - 70 + k * 23.3, fy = u.y - 58 + Math.sin(k / 6 * Math.PI) * 13;
+      ctx.fillStyle = COATS[k % COATS.length];
+      ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx + 20, fy + 2); ctx.lineTo(fx + 10, fy + 17);
+      ctx.closePath(); ctx.fill();
+    }
+    signBoard(u.x, u.y + 34, 'にぎわい広場');
+  } else if (i === 3) {    // テント集落
+    drawTent(u.x - 96, u.y + 30, 1.05, '#e0655a');
+    drawTent(u.x + 6, u.y - 6, 1.2, '#e09a3e');
+    drawTent(u.x + 104, u.y + 34, 0.95, '#58b368');
+    signBoard(u.x, u.y + 72, 'テント集落');
+  } else if (i === 4) {    // 工房
+    ellipse(u.x, u.y + 30, 84, 15, 'rgba(90,140,175,.3)');
+    ctx.fillStyle = '#a97a4e'; rr(u.x - 66, u.y - 34, 132, 62, 8); ctx.fill();
+    ctx.fillStyle = '#8a5a3b';
+    for (let k = 0; k < 4; k++) rr(u.x - 66, u.y - 20 + k * 14, 132, 3, 1.5), ctx.fill();
+    ctx.fillStyle = '#5a6e7d';
+    ctx.beginPath(); ctx.moveTo(u.x - 80, u.y - 30); ctx.lineTo(u.x, u.y - 78); ctx.lineTo(u.x + 80, u.y - 30);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.beginPath(); ctx.moveTo(u.x - 42, u.y - 54); ctx.lineTo(u.x, u.y - 78); ctx.lineTo(u.x + 42, u.y - 54);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffd98a'; rr(u.x - 44, u.y - 16, 26, 24, 4); ctx.fill();
+    ctx.fillStyle = '#5a3d28'; rr(u.x + 16, u.y - 14, 30, 42, 5); ctx.fill();
+    // 煙突の煙
+    ctx.fillStyle = '#7a8a99'; rr(u.x + 44, u.y - 84, 16, 34, 3); ctx.fill();
+    for (let k = 0; k < 3; k++) {
+      const ph = (S.time * 0.55 + k / 3) % 1;
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.75 * (1 - ph)) + ')';
+      ctx.beginPath(); ctx.arc(u.x + 52 + ph * 16, u.y - 90 - ph * 44, 7 + ph * 11, 0, Math.PI * 2); ctx.fill();
+    }
+    signBoard(u.x, u.y + 56, '加工職人の工房');
+  } else if (i === 5) {    // 焚き火広場
+    ellipse(u.x, u.y + 14, 118, 34, 'rgba(205,225,240,.85)');
+    for (let k = 0; k < 12; k++) {
+      const a = k / 12 * Math.PI * 2;
+      ellipse(u.x + Math.cos(a) * 44, u.y + 8 + Math.sin(a) * 15, 11, 7, '#9db8c6');
+    }
+    ctx.strokeStyle = '#7a4a22'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    for (const a of [0.4, 2.2, 4.0]) {
+      ctx.beginPath();
+      ctx.moveTo(u.x + Math.cos(a) * 26, u.y + 10 + Math.sin(a) * 8);
+      ctx.lineTo(u.x - Math.cos(a) * 26, u.y + 10 - Math.sin(a) * 8); ctx.stroke();
+    }
+    const fl = 1 + Math.sin(S.time * 11) * 0.12 + Math.sin(S.time * 23) * 0.06;
+    const flame = (w, h, c, dy) => {
+      ctx.fillStyle = c; ctx.beginPath();
+      ctx.moveTo(u.x - w, u.y + 8 + dy);
+      ctx.quadraticCurveTo(u.x - w * 0.7, u.y - h * 0.55 * fl, u.x + Math.sin(S.time * 7) * 4, u.y - h * fl);
+      ctx.quadraticCurveTo(u.x + w * 0.7, u.y - h * 0.55 * fl, u.x + w, u.y + 8 + dy);
+      ctx.closePath(); ctx.fill();
+    };
+    flame(27, 66, 'rgba(240,110,30,.85)', 0);
+    flame(18, 48, 'rgba(255,170,40,.95)', 0);
+    flame(10, 30, '#ffe9a8', 0);
+    if (Math.random() < 0.35)
+      particles.push({ x: u.x + (Math.random() - 0.5) * 26, y: u.y - 34, vx: (Math.random() - 0.5) * 22,
+        vy: -46 - Math.random() * 40, life: 1.1, t: 0, color: '#ffb03a', r: 2.2, grav: -30 });
+    // ベンチと電飾
+    ctx.fillStyle = '#8a5a3b';
+    rr(u.x - 108, u.y + 22, 62, 12, 5); ctx.fill(); rr(u.x + 46, u.y + 22, 62, 12, 5); ctx.fill();
+    for (const sgn of [-1, 1]) {
+      ctx.strokeStyle = '#7a5230'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(u.x + sgn * 128, u.y + 30); ctx.lineTo(u.x + sgn * 128, u.y - 74); ctx.stroke();
+    }
+    for (let k = 0; k <= 10; k++) {
+      const fx = u.x - 128 + k * 25.6, fy = u.y - 74 + Math.sin(k / 10 * Math.PI) * 20;
+      const glow = 0.65 + Math.sin(S.time * 3 + k * 1.7) * 0.35;
+      ctx.fillStyle = 'rgba(255,205,80,' + glow + ')';
+      ctx.beginPath(); ctx.arc(fx, fy, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    signBoard(u.x, u.y + 66, '焚き火広場');
+  }
+  ctx.restore();
+}
+
+function drawAutoSell() {
+  const u = AUTO_SELL;
+  if (!S.autoSell) {
+    /* 解放パネル：ロックが外れて課金できるようになったら光る */
+    const affordable = autoSellPayable();
+    const pulse = affordable ? 1 + Math.sin(S.time * 4.5) * 0.045 : 1;
+    ctx.save(); ctx.translate(u.x, u.y); ctx.scale(pulse, pulse);
+    ellipse(0, 12, 66, 18, 'rgba(90,140,175,.3)');
+    if (affordable) {
+      ctx.strokeStyle = 'rgba(255,125,156,' + (0.55 + Math.sin(S.time * 4.5) * 0.3) + ')';
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.ellipse(0, 7, 74, 22, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.fillStyle = affordable ? '#ffe3ec' : '#e9e4ea';
+    rr(-62, -27, 124, 44, 14); ctx.fill();
+    if (S.autoPaid > 0) {
+      const k = clamp(S.autoPaid / u.cost, 0, 1);
+      ctx.save(); rr(-62, -27, 124, 44, 14); ctx.clip();
+      ctx.fillStyle = '#8fe08a'; ctx.fillRect(-62, 17 - 44 * k, 124, 44 * k);
+      ctx.restore();
+    }
+    ctx.strokeStyle = affordable ? '#ff7d9c' : '#b8a6b4'; ctx.lineWidth = 3.5;
+    rr(-62, -27, 124, 44, 14); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = affordable ? '#a62b4f' : '#8a7a88';
+    ctx.font = '800 21px "M PLUS Rounded 1c",sans-serif';
+    ctx.fillText(fmt(u.cost - S.autoPaid), 0, -7);
+    ctx.font = '800 12px "M PLUS Rounded 1c",sans-serif';
+    ctx.fillStyle = affordable ? '#c2436b' : '#9a8a96';
+    ctx.fillText((affordable ? '' : '🔒 ') + u.name, 0, 10);
+    ctx.restore();
+    return;
+  }
+  /* 解放後：対になる加工台→販売台ごとにベルトが付く */
+  const rows = Math.min(S.tableCount, S.counterCount);
+  for (let row = 0; row < rows; row++) {
+    const t = S.tables[row], c = S.counters[row];
+    const beltX = 700, beltY = t.y - 12, beltW = 166, beltH = 30;
+    const running = !t.broken && !c.broken;
+    ellipse(beltX + beltW / 2, beltY + beltH + 12, 92, 13, 'rgba(90,140,175,.28)');
+    ctx.fillStyle = '#7a8a99';
+    rr(beltX + 18, beltY + beltH, 9, 34, 3); ctx.fill();
+    rr(beltX + beltW - 27, beltY + beltH, 9, 34, 3); ctx.fill();
+    ctx.fillStyle = running ? '#5a6e7d' : '#8a9299'; rr(beltX, beltY, beltW, beltH, 15); ctx.fill();
+    ctx.save(); rr(beltX + 4, beltY + 4, beltW - 8, beltH - 8, 11); ctx.clip();
+    ctx.fillStyle = running ? '#43545f' : '#6e777f'; ctx.fillRect(beltX, beltY, beltW, beltH);
+    ctx.fillStyle = 'rgba(255,255,255,.28)';
+    for (let i = 0; i < 8; i++) {
+      const off = running ? S.time * 74 : 0;
+      const sx = beltX + ((i * 26 + off) % (beltW + 26)) - 13;
+      ctx.beginPath();
+      ctx.moveTo(sx, beltY + beltH - 4); ctx.lineTo(sx + 11, beltY + 4);
+      ctx.lineTo(sx + 19, beltY + 4); ctx.lineTo(sx + 8, beltY + beltH - 4);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    for (const rx of [beltX + 13, beltX + beltW - 13]) {
+      ctx.fillStyle = '#cfd8de'; ctx.beginPath(); ctx.arc(rx, beltY + beltH / 2, 8.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#7a8a99'; ctx.beginPath(); ctx.arc(rx, beltY + beltH / 2, 3.4, 0, Math.PI * 2); ctx.fill();
+    }
+    if (running && t.fillets > 0) {
+      for (let k = 0; k < 3; k++) {
+        const phase = (S.time * 0.55 + k / 3) % 1;
+        drawFilletShape(beltX + 22 + phase * (beltW - 44), beltY + 13, 0.92, 0.04);
+      }
+    }
+  }
+  /* 操作パッド（解放パネルの跡地） */
+  const pop = 1 + S.autoPop * 0.16;
+  ctx.save(); ctx.translate(u.x, u.y); ctx.scale(pop, pop);
+  ellipse(0, 12, 66, 18, 'rgba(90,140,175,.3)');
+  ctx.fillStyle = '#d9f2e3'; rr(-62, -27, 124, 44, 14); ctx.fill();
+  ctx.strokeStyle = '#58b368'; ctx.lineWidth = 3.5; rr(-62, -27, 124, 44, 14); ctx.stroke();
+  const lamp = 0.55 + Math.sin(S.time * 5) * 0.45;
+  ctx.fillStyle = 'rgba(88,179,104,' + lamp + ')';
+  ctx.beginPath(); ctx.arc(-46, -12, 5.5, 0, Math.PI * 2); ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#2e7d4f'; ctx.font = '800 16px "M PLUS Rounded 1c",sans-serif';
+  ctx.fillText('自動販売中', 6, -8);
+  ctx.font = '800 11.5px "M PLUS Rounded 1c",sans-serif'; ctx.fillStyle = '#4d8a63';
+  ctx.fillText('切り身 → お金の山', 0, 10);
+  ctx.restore();
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#dceef8'; ctx.fillRect(0, 0, VW, VH);
+  ctx.save();
+  ctx.translate(VW / 2 - S.cam.x, VH / 2 - S.cam.y);
+
+  drawGround();
+  for (const d of decor) {
+    if (d.kind === 'pine') drawPine(d.x, d.y, d.s);
+    else { ellipse(d.x, d.y, 17 * d.s, 10 * d.s, '#b8ccd8'); ellipse(d.x - 4, d.y - 5 * d.s, 11 * d.s, 7 * d.s, '#e6f1f7'); }
+  }
+  UNLOCKS.forEach((u, i) => { drawPanel(u, i); drawFacility(i); });
+  for (const t of S.tables) if (t.idx >= S.tableCount) drawGhostStation(t);
+  for (const c of S.counters) if (c.idx >= S.counterCount) drawGhostStation(c);
+  drawExpansionPanels();
+  drawAutoSell();
+  drawPile();
+  for (const t of activeTables()) drawTable(t);
+  for (const c of activeCounters()) drawCounter(c);
+
+  // 人物は y 順に
+  const people = [];
+  for (const s of S.survivors) people.push({ a: s, opt: { coat: s.coat, hat: '#5a6e7d', scarf: '#fff', bowl: true } });
+  for (const h of S.helpers) people.push({ a: h, helper: h, opt: { coat: h.coat, hat: '#fff', scarf: '#ffd23e' } });
+  for (const c of S.craftsmen) people.push({ a: c, craftsman: c, opt: { coat: c.coat, hat: '#37474f', scarf: '#fff', craftsman: true } });
+  for (const sd of S.soldiers) people.push({ a: sd, opt: { coat: sd.coat, hat: '#8fa8ba', scarf: '#d84f6e', soldier: true } });
+  for (const en of S.enemies) people.push({ a: en, wolf: true });
+  people.push({ a: S.player, opt: { coat: '#2f8fc4', hat: '#e0655a', scarf: '#ffd23e' } });
+  people.sort((p1, p2) => p1.a.y - p2.a.y);
+  for (const pe of people) {
+    if (pe.wolf) { drawWolf(pe.a); continue; }
+    drawPerson(pe.a, pe.opt);
+    if (pe.helper) drawJobBadge(pe.helper);
+    if (pe.helper || pe.craftsman) drawBubble(pe.a);
+  }
+
+  // 目標マーカー
+  if (S.started) {
+    const ob = objective();
+    const bounce = Math.abs(Math.sin(S.time * 4)) * 9;
+    ctx.fillStyle = '#f28c13';
+    ctx.beginPath();
+    ctx.moveTo(ob.x - 13, ob.y - 108 - bounce); ctx.lineTo(ob.x + 13, ob.y - 108 - bounce);
+    ctx.lineTo(ob.x, ob.y - 88 - bounce); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+  }
+
+  // 飛翔物
+  for (const fl of flyers) {
+    if (fl.kind === 'fish') drawFishShape(fl.x, fl.y, 0.9, fl.tx > fl.sx ? 1 : -1);
+    else if (fl.kind === 'fillet') drawFilletShape(fl.x, fl.y, 0.95, S.time * 3);
+    else if (fl.kind === 'bill') {
+      ctx.save(); ctx.translate(fl.x, fl.y); ctx.rotate(Math.sin(S.time * 9 + fl.sx) * 0.5);
+      ctx.fillStyle = '#5cb85c'; rr(-13, -6, 26, 12, 3); ctx.fill();
+      ctx.fillStyle = '#2e7d32'; ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#ffd23e'; ctx.beginPath(); ctx.arc(fl.x, fl.y, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#c98a06'; ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.fillStyle = '#8a5c00'; ctx.font = '800 8px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('¥', fl.x, fl.y + 0.5);
+    }
+  }
+  // パーティクル
+  for (const pt of particles) {
+    const k = 1 - pt.t / pt.life;
+    if (pt.ring) {
+      ctx.strokeStyle = pt.color; ctx.globalAlpha = k; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(pt.x, pt.y, 8 + (1 - k) * 30, 3 + (1 - k) * 11, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.globalAlpha = k; ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+  // フロートテキスト
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const fl of floaters) {
+    const k = 1 - fl.t / fl.life;
+    ctx.globalAlpha = Math.min(1, k * 2);
+    ctx.font = '800 ' + fl.size + 'px "M PLUS Rounded 1c",sans-serif';
+    ctx.lineWidth = 4.5; ctx.strokeStyle = 'rgba(255,255,255,.92)';
+    ctx.strokeText(fl.text, fl.x, fl.y);
+    ctx.fillStyle = fl.color; ctx.fillText(fl.text, fl.x, fl.y);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+
+  /* 目標が画面外なら、画面端に方向矢印 */
+  if (S.started) {
+    const ob = objective();
+    const sx = ob.x - S.cam.x + VW / 2, sy = ob.y - S.cam.y + VH / 2;
+    const m = 46, top = 118, bottom = VH - 104;
+    if (sx < m || sx > VW - m || sy < top || sy > bottom) {
+      const cx = clamp(sx, m, VW - m), cy = clamp(sy, top, bottom);
+      const ang = Math.atan2(sy - VH / 2, sx - VW / 2);
+      const pulse = 1 + Math.sin(S.time * 5) * 0.1;
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(pulse, pulse);
+      ctx.fillStyle = 'rgba(255,243,196,.95)';
+      ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#f2a81d'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.rotate(ang);
+      ctx.fillStyle = '#f28c13';
+      ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-7, -8); ctx.lineTo(-3, 0); ctx.lineTo(-7, 8);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /* 雪（画面座標） */
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  for (const sf of snowflakes) {
+    const y = ((sf.y + S.time * sf.sp / VH) % 1) * VH;
+    const x = sf.x * VW + Math.sin(S.time * 0.9 + sf.sway) * 16;
+    ctx.beginPath(); ctx.arc(x, y, sf.r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  /* ジョイスティック */
+  if (joy && Math.hypot(joy.x - joy.ox, joy.y - joy.oy) > 12) {
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 46, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,140,190,.6)'; ctx.lineWidth = 3; ctx.stroke();
+    const a = Math.atan2(joy.y - joy.oy, joy.x - joy.ox);
+    const d = Math.min(34, Math.hypot(joy.x - joy.ox, joy.y - joy.oy));
+    ctx.fillStyle = 'rgba(58,163,216,.9)';
+    ctx.beginPath(); ctx.arc(joy.ox + Math.cos(a) * d, joy.oy + Math.sin(a) * d, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '800 17px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('●', joy.ox + Math.cos(a) * d, joy.oy + Math.sin(a) * d + 1);
+  }
+
+  drawMinimap();
+}
+function drawJobBadge(h) {
+  // 本職と違う仕事を手伝っているときだけ、小さな印を出す
+  let label = null, color = '#3aa3d8';
+  if (h.state === 'flee') { label = '逃'; color = '#e0655a'; }
+  else if (h.state === 'repair') { label = '修'; color = '#f2a81d'; }
+  else if (h.job !== h.role) { label = h.job === 'fillet' ? '配' : '魚'; color = h.job === 'fillet' ? '#ff8fab' : '#3aa3d8'; }
+  if (!label) return;
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(h.x + 21, h.y - 60, 10, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2; ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = '800 11px "M PLUS Rounded 1c",sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, h.x + 21, h.y - 59.5);
+}
+function drawBubble(a) {
+  if (!a.bubbleT || a.bubbleT <= 0) return;
+  ctx.font = '800 12.5px "M PLUS Rounded 1c",sans-serif';
+  const w = ctx.measureText(a.bubble).width + 18;
+  const by = a.y - 92 - Math.min(a.carry || 0, 8) * 6;
+  ctx.globalAlpha = Math.min(1, a.bubbleT * 2);
+  ctx.fillStyle = 'rgba(255,255,255,.95)'; rr(a.x - w / 2, by - 13, w, 26, 13); ctx.fill();
+  ctx.strokeStyle = '#bfe0f2'; ctx.lineWidth = 2; rr(a.x - w / 2, by - 13, w, 26, 13); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(a.x - 5, by + 12); ctx.lineTo(a.x + 5, by + 12); ctx.lineTo(a.x, by + 20);
+  ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fill();
+  ctx.fillStyle = '#35637d'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(a.bubble, a.x, by + 0.5);
+  ctx.globalAlpha = 1;
+}
+function drawMinimap() {
+  if (!S.started) return;
+  const w = 118, h = Math.round(w * WORLD.h / WORLD.w);
+  const x = VW - w - 10, y = 62;
+  ctx.fillStyle = 'rgba(255,255,255,.82)'; rr(x, y, w, h, 10); ctx.fill();
+  ctx.strokeStyle = '#bfe0f2'; ctx.lineWidth = 2.5; rr(x, y, w, h, 10); ctx.stroke();
+  const sx = v => x + v / WORLD.w * w, sy = v => y + v / WORLD.h * h;
+  ctx.fillStyle = '#8fd4ee'; rr(x + 3, y + 3, RIVER_X / WORLD.w * w - 3, h - 6, 6); ctx.fill();
+  ctx.fillStyle = 'rgba(16,78,132,.55)'; rr(x + 3, y + 3, RIVER_MIN_X / WORLD.w * w - 3, h - 6, 6); ctx.fill();
+  const dot = (px, py, c, r) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(sx(px), sy(py), r, 0, Math.PI * 2); ctx.fill(); };
+  for (const t of activeTables()) dot(t.x, t.y, t.broken ? '#888' : '#3aa3d8', 3.4);
+  for (const c of activeCounters()) dot(c.x, c.y, c.broken ? '#888' : '#d84f6e', 3.4);
+  for (const e of EXPANSIONS) dot(e.x, e.y, expansionPayable(e) ? '#58b368' : '#b8ccd8', 2.6);
+  for (const c of S.craftsmen) dot(c.x, c.y, '#7a6fd0', 2.8);
+  for (const sd of S.soldiers) dot(sd.x, sd.y, '#4a6e8a', 3);
+  for (const en of S.enemies) {
+    const r = 4.4 + Math.sin(S.time * 7) * 1.5;
+    ctx.strokeStyle = '#e0655a'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(sx(en.x), sy(en.y), r, 0, Math.PI * 2); ctx.stroke();
+    dot(en.x, en.y, '#e0655a', 2.8);
+  }
+  if (S.pile > 0) dot(PILE.x, PILE.y, '#f2a81d', 3.8);
+  if (!S.autoSell) {
+    const r = 4 + Math.sin(S.time * 5) * 1.4;
+    ctx.strokeStyle = '#ff7d9c'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(sx(AUTO_SELL.x), sy(AUTO_SELL.y), r, 0, Math.PI * 2); ctx.stroke();
+    dot(AUTO_SELL.x, AUTO_SELL.y, '#ff7d9c', 2.4);
+  } else dot(788, 473, '#58b368', 3.2);
+  const next = UNLOCKS[S.level];
+  if (next) {
+    const r = 4 + Math.sin(S.time * 5) * 1.4;
+    ctx.strokeStyle = '#f28c13'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(sx(next.x), sy(next.y), r, 0, Math.PI * 2); ctx.stroke();
+    dot(next.x, next.y, '#f28c13', 2.4);
+  }
+  dot(S.player.x, S.player.y, '#1d5f86', 4.2);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(sx(S.player.x), sy(S.player.y), 4.2, 0, Math.PI * 2); ctx.stroke();
+}
+
+/* ---------- HUD ---------- */
+const moneyEl = document.getElementById('money');
+const walletEl = document.getElementById('wallet');
+const objectiveEl = document.getElementById('objective');
+let lastObjective = '';
+function bumpWallet() {
+  walletEl.classList.remove('bump'); void walletEl.offsetWidth; walletEl.classList.add('bump');
+}
+function updateHUD() {
+  moneyEl.textContent = Math.floor(S.money).toLocaleString('ja-JP');
+  const p = S.player;
+  const label = p.carryType === 'fish' ? '魚を運搬中' : p.carryType === 'fillet' ? '切り身を運搬中' : '手ぶら';
+  document.getElementById('carrylabel').textContent = label;
+  document.getElementById('carrycount').textContent = p.carry > 0 ? p.carry + ' / ' + S.capacity : '';
+  const fill = document.getElementById('carryfill');
+  fill.style.width = (p.carry / S.capacity * 100) + '%';
+  fill.className = p.carryType === 'fillet' ? 'fillet' : '';
+  fill.id = 'carryfill';
+  document.getElementById('pricesub').textContent =
+    '切り身 ' + fmt(S.price) + ' ・ 配膳 ' + S.totalServed +
+    (S.autoSell ? ' ・ 自動販売中' : '');
+  document.getElementById('stars').textContent =
+    '★★★★★★'.slice(0, S.level) + '☆☆☆☆☆☆'.slice(0, 6 - S.level);
+  document.getElementById('popsub').textContent =
+    '集落 Lv.' + S.level + ' ・ 住民 ' + survivorCap() + '人' +
+    ' ・ 加工×' + S.tableCount + ' 販売×' + S.counterCount +
+    (S.level >= 6 ? ' ・ 完成！' : '');
+  updateDefenseSub();
+}
+let lastDefense = '';
+function updateDefenseSub() {
+  const el = document.getElementById('defensesub');
+  if (!el) return;
+  const wave = S.enemies.length > 0
+    ? '⚠オオカミ' + S.enemies.length + '匹！'
+    : '敵まで' + Math.max(0, Math.ceil(S.waveTimer)) + '秒';
+  const t = '手伝い' + S.helpers.length + '・職人' + S.craftsmen.length +
+    '・兵士' + S.soldiers.length + '・' + wave;
+  if (t !== lastDefense) { lastDefense = t; el.textContent = t; }
+}
+function updateObjective() {
+  const t = objective().text;
+  if (t !== lastObjective) { lastObjective = t; objectiveEl.innerHTML = t; }
+  updateDefenseSub();
+}
+
+/* ---------- 開始・リセット ---------- */
+function resetGame() {
+  const wasStarted = S.started;
+  S = freshState(); S.started = wasStarted;
+  particles = []; floaters = []; flyers = []; footprints = [];
+  spawnRiverFish(); refillSurvivors(true);
+  S.cam.x = S.player.x; S.cam.y = S.player.y;
+  lastObjective = ''; updateHUD(); updateObjective();
+}
+document.getElementById('startbtn').addEventListener('click', () => {
+  initAudio();
+  if (soundOn) sfx.start();   // 押した瞬間に鳴らして、音が出ていることを伝える
+  document.getElementById('overlay').classList.add('hidden');
+  S.started = true;
+  showToast('まずは川で魚をすくおう', '左の川の浅瀬に入ると魚が山積みになるよ。浮きの奥は深いから入れないよ', 3200);
+});
+document.getElementById('resetbtn').addEventListener('click', () => {
+  resetGame();
+  if (S.started) showToast('最初からやり直し', '川で魚をすくうところからだよ', 2000);
+});
+document.getElementById('soundbtn').addEventListener('click', e => {
+  soundOn = !soundOn;
+  e.currentTarget.textContent = soundOn ? '♪' : '×';
+  e.currentTarget.style.opacity = soundOn ? '1' : '0.55';
+  if (soundOn) { initAudio(); sfx.coin(); }
+  else if (silentEl) silentEl.pause();
+});
+
+/* ---------- メインループ ---------- */
+refillSurvivors(true);
+updateHUD();
+let lastTs = performance.now();
+function frame(ts) {
+  const dt = Math.min((ts - lastTs) / 1000, 0.05);
+  lastTs = ts;
+  if (S.started) update(dt);
+  else {
+    S.time += dt;
+    for (const f of riverFish) {
+      f.ph += dt * 3;
+      f.x += Math.cos(f.a) * f.sp * dt; f.y += Math.sin(f.a) * f.sp * dt;
+      if (f.x < 36 || f.x > RIVER_X - 26) f.a = Math.PI - f.a;
+      if (f.y < 46 || f.y > WORLD.h - 46) f.a = -f.a;
+      f.x = clamp(f.x, 30, RIVER_X - 18); f.y = clamp(f.y, 40, WORLD.h - 40);
+    }
+    S.cam.x = 640 + Math.sin(S.time * 0.11) * 130;
+    S.cam.y = 540 + Math.cos(S.time * 0.09) * 60;
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
